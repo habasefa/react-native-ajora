@@ -6,14 +6,81 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-24
+
 ### Added
 
 - Comprehensive getting-started, core concepts, chat UI, hooks and tools,
   theming, API reference, and troubleshooting documentation.
 - Contributor Covenant, contribution, security, issue, and pull-request
   guidance for GitHub contributors.
+- Failed attachments have a retry control. Its label is `attachmentRetryLabel`.
+- `maxFollowUpRuns` on `AjoraProvider` and the core (default 25) limits how often
+  an agent runs again automatically after one message. At the limit the run ends
+  normally and `onError` reports `FOLLOW_UP_LIMIT_REACHED`.
+- Frontend tool handlers receive `{ signal }` as a third argument. It aborts when
+  the run is stopped.
+- `core.retryRuntimeConnection()` reconnects now; `core.dispose()` stops
+  background retries.
+- Tool renderers receive the `toolCallId` they are rendered for.
 
 ### Changed
 
+- Tool arguments are validated against `parameters`, and the handler receives the
+  schema's output, so defaults and transforms apply. A plain `z.object` drops
+  undeclared keys; use `.passthrough()` to keep them or `.strict()` to reject
+  them.
+- Invalid tool arguments no longer reject the run. The handler is not called,
+  `onError` reports `TOOL_ARGUMENT_PARSE_FAILED`, and the model gets an error
+  naming the fields so that it can correct itself.
+- After a stop, a tool handler's return value is discarded and the run does not
+  wait for it.
 - Refined package metadata and the npm/GitHub landing page for installation,
   compatibility, and discovery.
+- Links in messages and file attachments open only for `http`, `https`,
+  `mailto`, and `tel`. An app's own `onLinkPress` still receives every link.
+- The app reconnects to the runtime when it returns to the foreground.
+- Stopping a run is no longer reported as an error in the chat or through
+  `onSendError`.
+
+### Deprecated
+
+- The transcription callbacks and toolbar labels, which nothing calls or shows.
+
+### Removed
+
+- `AjoraChatAudioRecorder` and `AjoraChatInput.AudioRecorder`, an unfinished
+  placeholder. Pass your own recorder as `audioRecorder`; without one, the text
+  input stays visible in `"transcribe"` mode.
+
+### Fixed
+
+- The chat crashed on opening in apps without a `crypto.getRandomValues`
+  polyfill. Expo's native generator is used when there is none.
+- A new install pulled in AG-UI 1.x, which this version does not support. The
+  range is now `^0.0.42`.
+- The runtime connection recovers by itself after a failure, with retries from
+  1 to 30 seconds apart. Statuses such as 401, 403 and 404 are not retried until
+  the headers, URL or transport change.
+- Stopping during a frontend tool really stops: no further tool or follow-up run
+  starts, and unanswered tool calls get an error result so the next message is
+  accepted.
+- Reconnecting to a live answer was cut after 15 seconds. The limit now applies
+  only until the first event.
+- Reconnecting after a stop or timeout failed at once.
+- Follow-up runs lost the selected model.
+- Tool calls with empty arguments failed the run. They are treated as `{}`.
+- Sending with the default REST transport uses `expo/fetch`, like the single
+  endpoint, so answers stream in React Native.
+- State tracking failed on engines without `structuredClone`.
+- The chat crashed in apps without a `BottomSheetModalProvider`. It now brings
+  its own when there is none.
+- A message that fails before the run starts returns to the composer with its
+  attachments instead of being lost, and the error is shown in an empty chat too.
+- Regenerating used the model that was selected when the message was rendered.
+- Slots and partial props given through `messageView` were ignored.
+- `useHumanInTheLoop` supports several pending requests, and no longer hangs the
+  run when the user stops it or the component unmounts.
+- Retrying a failed upload could do nothing.
+- "Open Settings" did nothing on Android.
+- The installation guide missed packages that a new app needs.

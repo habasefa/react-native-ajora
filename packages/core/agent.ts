@@ -13,6 +13,7 @@ import {
 import { Observable, catchError, EMPTY, throwError } from "rxjs";
 import { AjoraRuntimeTransport } from "./types";
 import { AjoraCoreErrorCode } from "./core/core-types";
+import { randomUUID } from "../shared";
 import { patchedRunHttpRequest } from "../shared/http-request-patch";
 
 export interface ProxiedAjoraRuntimeAgentConfig extends Omit<
@@ -168,8 +169,8 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     // stop. Without this, "stop" depended entirely on the backend killing
     // the run and the RUN_FINISHED event arriving; a slow/lost stop left
     // the chat wedged in "processing". Mirrors the connectAgent-timeout
-    // pattern: the next run() creates a fresh AbortController (per
-    // @ag-ui/client semantics), so aborting here can't poison later runs.
+    // pattern: the next runAgent/connectAgent creates a fresh
+    // AbortController, so aborting here can't poison later runs.
     try {
       this.abortController.abort();
     } catch {
@@ -260,74 +261,71 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
           agentId: this.agentId!,
         },
       );
-      const httpEvents = patchedRunHttpRequest(
+      return streamEvents(
         this.singleEndpointUrl,
         requestInit,
-        runHttpRequest,
-      );
-      return withAbortErrorHandling(
-        transformHttpEventStream(httpEvents),
         this.abortController.signal,
       );
     }
 
-    const httpEvents = patchedRunHttpRequest(
+    return streamEvents(
       `${this.runtimeUrl}/agent/${this.agentId}/connect`,
       this.requestInit(input),
-      runHttpRequest,
-    );
-    return withAbortErrorHandling(
-      transformHttpEventStream(httpEvents),
       this.abortController.signal,
     );
   }
 
   /**
-   * Hard cap on how long we'll wait for `agent/connect` to finish. The
-   * underlying `super.connectAgent` awaits `lastValueFrom` on the SSE
-   * pipeline, which only resolves when the stream completes (server closes
-   * or emits a terminal event). If the server holds the stream open — a
-   * common dev-server bug, especially for empty threads where there's
-   * nothing to send — `isRunning` stays `true` indefinitely, which locks
-   * the chat input into "processing" mode and gives the appearance of a
-   * frozen UI.
+   * How long `agent/connect` may take to deliver its first event. A server that
+   * accepts the connection but never sends one (a common dev-server bug for
+   * empty threads) would otherwise keep `isRunning` true and lock the chat input
+   * in "processing" mode.
    *
-   * After this timeout we abort the underlying fetch and forcibly clear
-   * `isRunning` so the agent is usable again. The next `runAgent` call
-   * creates a fresh AbortController (per @ag-ui/client semantics), so
-   * aborting here doesn't poison subsequent runs.
+   * There is deliberately no limit after that: a live answer can take minutes,
+   * and the keep-alive comments a server sends meanwhile are not visible here,
+   * so silence does not mean that the connection is dead.
    */
   private static readonly CONNECT_TIMEOUT_MS = 15_000;
 
   public async connectAgent(
-    parameters?: RunAgentParameters,
+    parameters?: RunAgentParameters & { abortController?: AbortController },
     subscriber?: AgentSubscriber,
   ): Promise<RunAgentResult> {
+    // `HttpAgent` only does this in `runAgent`. Without it, connecting after a
+    // stop reuses the aborted controller and fails at once.
+    const controller = parameters?.abortController ?? new AbortController();
+    this.abortController = controller;
+    const runId = parameters?.runId || randomUUID();
+
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const firstEvent = this.subscribe({
+      onEvent: ({ input }) => {
+        if (input.runId === runId) clearTimeout(timeoutId);
+      },
+    });
     try {
       return await Promise.race([
-        super.connectAgent(parameters, subscriber),
+        super.connectAgent({ ...parameters, runId }, subscriber),
         new Promise<RunAgentResult>((_, reject) => {
           timeoutId = setTimeout(() => {
-            try {
-              this.abortController.abort();
-            } catch {
-              /* ignore — best-effort */
-            }
+            controller.abort();
             // The pipeline's `finalize` would normally clear this, but if
             // the pipe is wedged we surface the agent as ready anyway.
-            (this as unknown as { isRunning: boolean }).isRunning = false;
+            if (this.abortController === controller) {
+              (this as unknown as { isRunning: boolean }).isRunning = false;
+            }
             reject(
               new Error(
-                `connectAgent timed out after ${ProxiedAjoraRuntimeAgent.CONNECT_TIMEOUT_MS}ms ` +
-                  `(server may be holding the SSE stream open without emitting RUN_FINISHED)`,
+                `connectAgent received no event within ${ProxiedAjoraRuntimeAgent.CONNECT_TIMEOUT_MS}ms ` +
+                  `(server may be holding the SSE stream open without sending anything)`,
               ),
             );
           }, ProxiedAjoraRuntimeAgent.CONNECT_TIMEOUT_MS);
         }),
       ]);
     } finally {
-      if (timeoutId) clearTimeout(timeoutId);
+      clearTimeout(timeoutId);
+      firstEvent.unsubscribe();
     }
   }
 
@@ -344,18 +342,18 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
           agentId: this.agentId!,
         },
       );
-      const httpEvents = patchedRunHttpRequest(
+      return streamEvents(
         this.singleEndpointUrl,
         requestInit,
-        runHttpRequest,
-      );
-      return withAbortErrorHandling(
-        transformHttpEventStream(httpEvents),
         this.abortController.signal,
       );
     }
 
-    return withAbortErrorHandling(super.run(input), this.abortController.signal);
+    return streamEvents(
+      this.url,
+      this.requestInit(input),
+      this.abortController.signal,
+    );
   }
 
   /**
@@ -737,19 +735,16 @@ export class StatelessAjoraRuntimeAgent extends HttpAgent {
           body,
         }),
       };
-      const httpEvents = patchedRunHttpRequest(
+      return streamEvents(
         this.statelessUrl,
         requestInit,
-        runHttpRequest,
-      );
-      return withAbortErrorHandling(
-        transformHttpEventStream(httpEvents),
         this.abortController.signal,
       );
     }
 
-    return withAbortErrorHandling(
-      super.run(annotated),
+    return streamEvents(
+      this.url,
+      this.requestInit(annotated),
       this.abortController.signal,
     );
   }
@@ -778,6 +773,23 @@ export class StatelessAjoraRuntimeAgent extends HttpAgent {
     cloned.statelessUrl = this.statelessUrl;
     return cloned;
   }
+}
+
+/**
+ * Send an AG-UI request and stream its events. Every request has to go through
+ * here: AG-UI's own `HttpAgent.run` cannot read a streamed body in React Native.
+ */
+function streamEvents(
+  url: string,
+  requestInit: RequestInit,
+  signal: AbortSignal,
+): Observable<BaseEvent> {
+  return withAbortErrorHandling(
+    transformHttpEventStream(
+      patchedRunHttpRequest(url, requestInit, runHttpRequest),
+    ),
+    signal,
+  );
 }
 
 function isZodError(error: unknown): boolean {

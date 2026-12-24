@@ -11,11 +11,15 @@ import { DEFAULT_MODEL_ID } from "../../shared/constants";
 // Default labels
 export const AjoraChatDefaultLabels = {
   chatInputPlaceholder: "Type a message...",
+  /** @deprecated Not used by any bundled control. */
   chatInputToolbarStartTranscribeButtonLabel: "Transcribe",
+  /** @deprecated Not used by any bundled control. */
   chatInputToolbarCancelTranscribeButtonLabel: "Cancel",
+  /** @deprecated Not used by any bundled control. */
   chatInputToolbarFinishTranscribeButtonLabel: "Finish",
   chatInputToolbarAddButtonLabel: "Add photos or files",
   chatInputToolbarToolsButtonLabel: "Tools",
+  attachmentRetryLabel: "Retry upload",
   assistantMessageToolbarCopyCodeLabel: "Copy",
   assistantMessageToolbarCopyCodeCopiedLabel: "Copied",
   assistantMessageToolbarCopyMessageLabel: "Copy",

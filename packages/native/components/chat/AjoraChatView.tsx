@@ -34,6 +34,7 @@ import AjoraChatSuggestionView, {
   AjoraChatSuggestionViewProps,
 } from "./AjoraChatSuggestionView";
 import AjoraChatMessageView, {
+  type AjoraChatMessageViewProps,
   dedupeMessagesById,
   useRenderMessage,
 } from "./AjoraChatMessageView";
@@ -43,6 +44,7 @@ import AjoraChatLoadingState from "./AjoraChatLoadingState";
 import AjoraChatErrorMessage, {
   AjoraChatErrorMessageProps,
 } from "./AjoraChatErrorMessage";
+import { SheetHost } from "../sheets/SheetHost";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
@@ -717,6 +719,12 @@ function AjoraChatViewInner({
   // Get theme colors
   const theme = useAjoraTheme();
 
+  // The list below renders rows, indicator and error itself instead of going
+  // through AjoraChatMessageView, so partial `messageView` props are applied
+  // here. They win over the view's own props, as in every other slot.
+  const messageViewProps: Partial<AjoraChatMessageViewProps> =
+    messageView && typeof messageView === "object" ? messageView : {};
+
   // Keyboard animation using react-native-keyboard-controller
   const keyboard = useReanimatedKeyboardAnimation();
 
@@ -803,11 +811,15 @@ function AjoraChatViewInner({
   const renderMessage = useRenderMessage({
     messages: dedupedMessages,
     isRunning,
-    onRegenerate,
-    onMessageLongPress,
-    textRenderer,
-    userTextRenderer,
-    assistantTextRenderer,
+    onRegenerate: messageViewProps.onRegenerate ?? onRegenerate,
+    onMessageLongPress:
+      messageViewProps.onMessageLongPress ?? onMessageLongPress,
+    textRenderer: messageViewProps.textRenderer ?? textRenderer,
+    userTextRenderer: messageViewProps.userTextRenderer ?? userTextRenderer,
+    assistantTextRenderer:
+      messageViewProps.assistantTextRenderer ?? assistantTextRenderer,
+    assistantMessage: messageViewProps.assistantMessage,
+    userMessage: messageViewProps.userMessage,
   });
 
   // Last message drives both the streaming flag and the thinking-indicator
@@ -826,7 +838,9 @@ function AjoraChatViewInner({
     Array.isArray((lastMessage as any).toolCalls) &&
     (lastMessage as any).toolCalls.length > 0;
   const shouldShowThinking =
-    showThinkingIndicator && isRunning && !isToolCall;
+    (messageViewProps.showThinkingIndicator ?? showThinkingIndicator) &&
+    isRunning &&
+    !isToolCall;
   // Pull live chain-of-thought for the active agent so the indicator can
   // surface streaming title + last reasoning line. agentId comes from the
   // configuration provider so this view doesn't need a new prop; if no
@@ -834,21 +848,29 @@ function AjoraChatViewInner({
   const chatConfig = useAjoraChatConfiguration();
   const liveThinking = useLiveThinking({ agentId: chatConfig?.agentId });
   const BoundThinkingIndicator = shouldShowThinking
-    ? renderSlot(thinkingIndicator, AjoraChatThinkingIndicator, {
-        isThinking: true,
-        title: liveThinking.title,
-        text: liveThinking.text,
-      })
+    ? renderSlot(
+        messageViewProps.thinkingIndicator ?? thinkingIndicator,
+        AjoraChatThinkingIndicator,
+        {
+          isThinking: true,
+          title: liveThinking.title,
+          text: liveThinking.text,
+        },
+      )
     : null;
 
   // Run-error message (the "agent failed mid-stream" case) — also footer
   // content, after the thinking indicator's slot. `historyError` is a
   // separate concept rendered as a header banner.
   const BoundRunErrorMessage = error
-    ? renderSlot(errorMessage, AjoraChatErrorMessage, {
-        message: error,
-        onRetry: onRetryError,
-      })
+    ? renderSlot(
+        messageViewProps.errorMessage ?? errorMessage,
+        AjoraChatErrorMessage,
+        {
+          message: error,
+          onRetry: onRetryError,
+        },
+      )
     : null;
 
   // Legacy slot for the function-children API path. Kept so consumers that
@@ -1015,7 +1037,10 @@ function AjoraChatViewInner({
         ) : shouldShowEmpty ? (
           // Wrapper must not use alignItems: "center" — would collapse
           // children that rely on width: "100%" to their intrinsic width.
-          <View style={styles.emptyStateContainer}>{BoundEmptyState}</View>
+          <View style={styles.emptyStateContainer}>
+            {BoundEmptyState}
+            {BoundRunErrorMessage}
+          </View>
         ) : (
           <View style={styles.scrollViewHost}>
             {BoundScrollView}
@@ -1034,9 +1059,11 @@ function AjoraChatViewInner({
  */
 export function AjoraChatView(props: AjoraChatViewProps) {
   return (
-    <KeyboardProvider>
-      <AjoraChatViewInner {...props} />
-    </KeyboardProvider>
+    <SheetHost ownsChatSheet>
+      <KeyboardProvider>
+        <AjoraChatViewInner {...props} />
+      </KeyboardProvider>
+    </SheetHost>
   );
 }
 

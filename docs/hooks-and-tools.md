@@ -91,7 +91,8 @@ export function OrderTool() {
     name: "open_order",
     description: "Open an order in the native account screen",
     parameters: openOrderArgs,
-    handler: async ({ orderId }) => {
+    handler: async ({ orderId }, _toolCall, { signal }) => {
+      if (signal.aborted) return;
       await Linking.openURL(`myapp://orders/${orderId}`);
       return { opened: true };
     },
@@ -105,8 +106,13 @@ Important properties:
 
 - `name` identifies the tool and should be stable.
 - `description` helps the agent decide when to call it.
-- `parameters` is a Zod schema used for typing and rendering.
-- `handler` returns a value that becomes the tool result.
+- `parameters` is a Zod schema used for typing, rendering, and validation. The
+  handler receives the parsed arguments, so a plain `z.object` drops keys it
+  does not declare. When the arguments are invalid the handler is not called;
+  the agent gets an error result that it can correct.
+- `handler` returns a value that becomes the tool result. Its third argument is
+  `{ signal }`, an `AbortSignal` that is aborted when the user stops the run.
+  Pass it to `fetch` or check it before irreversible work.
 - `followUp` can request a follow-up agent turn when supported by the runtime.
 - `agentId` scopes the tool to one agent.
 
@@ -228,9 +234,14 @@ export function RefundTool() {
 }
 ```
 
-The tool remains pending while `respond` is unset. Disable or remove duplicate
-actions after responding so one user decision cannot resolve the same tool call
-twice.
+Several calls can wait at the same time: `respond` answers the call its card was
+rendered for, and only the first answer counts. The card may unmount and mount
+again, for example while scrolling, without affecting the call.
+
+A request can also end without an answer, when the user stops the run or the
+component that called the hook unmounts. The agent is then told that the user
+did not answer, not that they declined. Mount the hook where it outlives a
+pending request.
 
 ## Renderer arrays
 

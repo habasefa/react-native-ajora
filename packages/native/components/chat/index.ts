@@ -50,11 +50,6 @@ export {
 } from "./MessageAttachments";
 
 export {
-  default as AjoraChatAudioRecorder,
-  type AjoraChatAudioRecorderProps,
-} from "./AjoraChatAudioRecorder";
-
-export {
   default as AjoraChatSuggestionPill,
   type AjoraChatSuggestionPillProps,
 } from "./AjoraChatSuggestionPill";

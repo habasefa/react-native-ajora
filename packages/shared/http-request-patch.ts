@@ -4,7 +4,7 @@
  */
 
 import { Observable, from, defer, throwError } from "rxjs";
-import { mergeMap, switchMap } from "rxjs/operators";
+import { catchError, mergeMap, switchMap } from "rxjs/operators";
 
 // Local type definitions matching @ag-ui/client
 enum HttpEventType {
@@ -83,6 +83,20 @@ const _expoFetch: typeof fetch | null = (() => {
 
   return null;
 })();
+
+/**
+ * expo/fetch reports an aborted request as a plain error. AG-UI only ends a
+ * stopped run quietly when the error is named "AbortError", as with fetch
+ * elsewhere.
+ */
+function toAbortError(error: unknown, signal?: AbortSignal | null): unknown {
+  if (!signal?.aborted || (error as Error | null)?.name === "AbortError") {
+    return error;
+  }
+  const abortError = new Error("The operation was aborted.");
+  abortError.name = "AbortError";
+  return abortError;
+}
 
 /**
  * Patched version of runHttpRequest that uses expo/fetch in React Native
@@ -201,7 +215,12 @@ export function patchedRunHttpRequest(
 
           return () => {
             reader.cancel().catch((error) => {
-              if ((error as DOMException)?.name === "AbortError") {
+              // A stopped request is already cancelled. expo/fetch says so
+              // with a plain error, not an AbortError.
+              if (
+                requestInit.signal?.aborted ||
+                (error as DOMException)?.name === "AbortError"
+              ) {
                 return;
               }
               // Log instead of throw — throwing inside an RxJS teardown
@@ -210,7 +229,10 @@ export function patchedRunHttpRequest(
             });
           };
         });
-      })
+      }),
+      catchError((error) =>
+        throwError(() => toAbortError(error, requestInit.signal)),
+      ),
     );
   }
 

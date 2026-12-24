@@ -7,6 +7,7 @@ export type ReactHumanInTheLoop<
   render: React.ComponentType<
     | {
         name: string;
+        toolCallId?: string;
         description: string;
         args: Partial<T>;
         status: ToolCallStatus.InProgress;
@@ -15,14 +16,17 @@ export type ReactHumanInTheLoop<
       }
     | {
         name: string;
+        toolCallId?: string;
         description: string;
         args: T;
         status: ToolCallStatus.Executing;
         result: undefined;
+        /** Answers the tool call this card was rendered for. */
         respond: (result: unknown) => Promise<void>;
       }
     | {
         name: string;
+        toolCallId?: string;
         description: string;
         args: T;
         status: ToolCallStatus.Complete;

@@ -125,6 +125,7 @@ describe("useRenderToolCall", () => {
 
       expect(renderFn.mock.calls[0]?.[0]).toEqual(
         expect.objectContaining({
+          toolCallId: "tc-myTool",
           status: ToolCallStatus.Executing,
           result: undefined,
         }),

@@ -66,7 +66,8 @@ describe("AjoraCore.runAgent - Full Test Suite", () => {
             name: toolName,
             arguments: '{"input":"test"}',
           }),
-        })
+        }),
+        { signal: expect.any(AbortSignal) }
       );
       expect(agent.messages.some((m) => m.role === "tool")).toBe(true);
     });
@@ -233,14 +234,11 @@ describe("AjoraCore.runAgent - Full Test Suite", () => {
         agent: agent as any,
       });
 
-      try {
-        await ajoraCore.runAgent({ agent: agent as any });
-        console.log("TEST 7: ERROR - Should have thrown!");
-        expect(true).toBe(false); // Should not reach here
-      } catch (error) {
-        console.log(`TEST 7: Success - caught error: ${error}`);
-        expect(tool.handler).not.toHaveBeenCalled();
-      }
+      await ajoraCore.runAgent({ agent: agent as any });
+      expect(tool.handler).not.toHaveBeenCalled();
+      expect(agent.messages.find((m) => m.role === "tool")?.content).toMatch(
+        /^Error: .*not valid JSON/,
+      );
     });
 
     it("TEST 8: should handle empty string arguments", async () => {
@@ -271,14 +269,10 @@ describe("AjoraCore.runAgent - Full Test Suite", () => {
         agent: agent as any,
       });
 
-      try {
-        await ajoraCore.runAgent({ agent: agent as any });
-        console.log("TEST 8: ERROR - Should have thrown on empty string!");
-        expect(true).toBe(false);
-      } catch (error) {
-        console.log(`TEST 8: Success - caught error: ${error}`);
-        expect(tool.handler).not.toHaveBeenCalled();
-      }
+      await ajoraCore.runAgent({ agent: agent as any });
+      expect(agent.messages.find((m) => m.role === "tool")?.content).toBe(
+        "Received: {}",
+      );
     });
 
     it("TEST 9: should handle chain of follow-ups", async () => {

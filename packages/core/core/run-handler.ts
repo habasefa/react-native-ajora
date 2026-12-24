@@ -5,6 +5,7 @@ import {
   Message,
   RunAgentResult,
   Tool,
+  ToolCall,
 } from "@ag-ui/client";
 import { randomUUID, logger } from "../../shared";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -47,6 +48,38 @@ export interface AjoraCoreGetToolParams {
   agentId?: string;
 }
 
+/** Default for `AjoraCoreConfig.maxFollowUpRuns`. */
+export const DEFAULT_MAX_FOLLOW_UP_RUNS = 25;
+
+const STOPPED_TOOL_ERROR =
+  "The run was stopped before this tool call completed. Do not assume that it succeeded.";
+
+/**
+ * Everything that belongs to one run started by the app: the run itself, the
+ * tools it calls and its automatic follow-up runs. Stopping aborts the whole
+ * session, and only that session.
+ */
+interface RunSession {
+  agent: AbstractAgent;
+  threadId: string;
+  controller: AbortController;
+  onAbort: () => void;
+  modelId?: string;
+  followUpRuns: number;
+  /**
+   * Tool calls already handled in this session, so a TOOL_CALL_START that the
+   * server sends twice (e.g. after a network hiccup) executes once.
+   */
+  executedToolCallIds: Set<string>;
+  /** Messages the agent already had when the session started. */
+  priorMessageIds: Set<string>;
+  /**
+   * Messages the agent had when the next session on the same agent started.
+   * Anything newer belongs to that session.
+   */
+  lastMessageIds?: Set<string>;
+}
+
 /**
  * Handles agent execution, tool calling, and agent connectivity for AjoraCore.
  * Manages the complete lifecycle of agent runs including tool execution and follow-ups.
@@ -54,6 +87,8 @@ export interface AjoraCoreGetToolParams {
 export class RunHandler {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   private _tools: FrontendTool<any>[] = [];
+  private _maxFollowUpRuns = DEFAULT_MAX_FOLLOW_UP_RUNS;
+  private _sessions = new WeakMap<AbstractAgent, Set<RunSession>>();
 
   constructor(private core: AjoraCoreFriendsAccess) {}
 
@@ -67,8 +102,12 @@ export class RunHandler {
   /**
    * Initialize with tools
    */
-  initialize(tools: FrontendTool<any>[]): void {
+  initialize(
+    tools: FrontendTool<any>[],
+    maxFollowUpRuns: number = DEFAULT_MAX_FOLLOW_UP_RUNS,
+  ): void {
     this._tools = tools;
+    this._maxFollowUpRuns = maxFollowUpRuns;
   }
 
   /**
@@ -142,41 +181,45 @@ export class RunHandler {
     agent,
     modelId,
   }: AjoraCoreConnectAgentParams): Promise<RunAgentResult> {
+    const session = this.startSession(agent, modelId);
     try {
-      await agent.detachActiveRun();
-      agent.setState({});
+      let runAgentResult: RunAgentResult;
+      try {
+        await agent.detachActiveRun();
+        agent.setState({});
 
-      if (agent instanceof HttpAgent) {
-        agent.headers = {
-          ...this.core.headers,
-        };
-      }
+        if (agent instanceof HttpAgent) {
+          agent.headers = {
+            ...this.core.headers,
+          };
+        }
 
-      const runAgentResult = await agent.connectAgent(
-        {
-          forwardedProps: {
-            ...this.core.properties,
-            ...(modelId ? { model: modelId } : {}),
+        runAgentResult = await agent.connectAgent(
+          {
+            forwardedProps: this.buildForwardedProps(session),
+            tools: this.buildFrontendTools(agent.agentId),
+            ...this.abortControllerParameter(session),
           },
-          tools: this.buildFrontendTools(agent.agentId),
-        },
-        this.createAgentErrorSubscriber(agent),
-      );
-
-      return this.processAgentResult({ runAgentResult, agent });
-    } catch (error) {
-      const connectError =
-        error instanceof Error ? error : new Error(String(error));
-      const context: Record<string, any> = {};
-      if (agent.agentId) {
-        context.agentId = agent.agentId;
+          this.createAgentErrorSubscriber(agent),
+        );
+      } catch (error) {
+        const connectError =
+          error instanceof Error ? error : new Error(String(error));
+        const context: Record<string, any> = {};
+        if (agent.agentId) {
+          context.agentId = agent.agentId;
+        }
+        await this.core.emitError({
+          error: connectError,
+          code: AjoraCoreErrorCode.AGENT_CONNECT_FAILED,
+          context,
+        });
+        throw error;
       }
-      await this.core.emitError({
-        error: connectError,
-        code: AjoraCoreErrorCode.AGENT_CONNECT_FAILED,
-        context,
-      });
-      throw error;
+
+      return await this.processAgentResult(session, runAgentResult);
+    } finally {
+      this.endSession(session);
     }
   }
 
@@ -272,7 +315,8 @@ export class RunHandler {
   }
 
   /**
-   * Run an agent
+   * Run an agent, execute the frontend tools it calls, and run it again with
+   * their results until it needs no more of them.
    */
   async runAgent({
     agent,
@@ -281,6 +325,91 @@ export class RunHandler {
   }: AjoraCoreRunAgentParams & {
     executedToolCallIds?: Set<string>;
   }): Promise<RunAgentResult> {
+    const session = this.startSession(agent, modelId, executedToolCallIds);
+    try {
+      return await this.runSession(session);
+    } finally {
+      this.endSession(session);
+    }
+  }
+
+  /**
+   * Stop everything in progress for an agent: its stream, its tools and any
+   * follow-up run.
+   */
+  stopRuns(agent: AbstractAgent): void {
+    for (const session of [...(this._sessions.get(agent) ?? [])]) {
+      session.controller.abort();
+    }
+  }
+
+  private startSession(
+    agent: AbstractAgent,
+    modelId?: string,
+    executedToolCallIds = new Set<string>(),
+  ): RunSession {
+    const priorMessageIds = new Set((agent.messages ?? []).map((m) => m.id));
+    const session: RunSession = {
+      agent,
+      threadId: agent.threadId,
+      controller: new AbortController(),
+      onAbort: () => this.resolveOpenToolCalls(session),
+      modelId,
+      followUpRuns: 0,
+      executedToolCallIds,
+      priorMessageIds,
+    };
+
+    const sessions = this._sessions.get(agent) ?? new Set<RunSession>();
+    for (const earlier of sessions) {
+      earlier.lastMessageIds ??= priorMessageIds;
+    }
+    sessions.add(session);
+    this._sessions.set(agent, sessions);
+
+    // Synchronous on purpose: the user can send the next message right after
+    // stopping, while a handler that ignores the signal is still working.
+    session.controller.signal.addEventListener("abort", session.onAbort);
+    return session;
+  }
+
+  private endSession(session: RunSession): void {
+    const { signal } = session.controller;
+    // The agent keeps this controller until its next run, so an abort can still
+    // arrive once the session is over.
+    signal.removeEventListener("abort", session.onAbort);
+    // A stream that was cut may have delivered more tool calls after the stop.
+    if (signal.aborted) {
+      this.resolveOpenToolCalls(session);
+    }
+    this._sessions.get(session.agent)?.delete(session);
+  }
+
+  private buildForwardedProps(session: RunSession): Record<string, unknown> {
+    return {
+      ...this.core.properties,
+      ...(session.modelId ? { model: session.modelId } : {}),
+    };
+  }
+
+  /**
+   * `HttpAgent.abortRun` aborts the controller the run was given, so sharing
+   * the session's makes a direct `agent.abortRun()` stop the whole session.
+   */
+  private abortControllerParameter(session: RunSession): {
+    abortController?: AbortController;
+  } {
+    return session.agent instanceof HttpAgent
+      ? { abortController: session.controller }
+      : {};
+  }
+
+  /**
+   * Run a session's agent once, then process the result.
+   */
+  private async runSession(session: RunSession): Promise<RunAgentResult> {
+    const { agent } = session;
+
     // Agent ID is guaranteed to be set by validateAndAssignAgentId
     if (agent.agentId) {
       void this.core.suggestionEngine.clearSuggestions(agent.agentId);
@@ -292,23 +421,17 @@ export class RunHandler {
       };
     }
 
+    let runAgentResult: RunAgentResult;
     try {
-      const runAgentResult = await agent.runAgent(
+      runAgentResult = await agent.runAgent(
         {
-          forwardedProps: {
-            ...this.core.properties,
-            ...(modelId ? { model: modelId } : {}),
-          },
+          forwardedProps: this.buildForwardedProps(session),
           tools: this.buildFrontendTools(agent.agentId),
           context: Object.values(this.core.context),
+          ...this.abortControllerParameter(session),
         },
         this.createAgentErrorSubscriber(agent),
       );
-      return this.processAgentResult({
-        runAgentResult,
-        agent,
-        executedToolCallIds,
-      });
     } catch (error) {
       const runError =
         error instanceof Error ? error : new Error(String(error));
@@ -323,25 +446,19 @@ export class RunHandler {
       });
       throw error;
     }
+
+    return this.processAgentResult(session, runAgentResult);
   }
 
   /**
    * Process agent result and execute tools.
-   *
-   * `executedToolCallIds` tracks tool call IDs that have already been executed
-   * across the entire run chain (including follow-up runs). This prevents
-   * duplicate execution if the server sends the same TOOL_CALL_START event
-   * twice (e.g. retry/resend after a network hiccup).
    */
-  private async processAgentResult({
-    runAgentResult,
-    agent,
-    executedToolCallIds = new Set<string>(),
-  }: {
-    runAgentResult: RunAgentResult;
-    agent: AbstractAgent;
-    executedToolCallIds?: Set<string>;
-  }): Promise<RunAgentResult> {
+  private async processAgentResult(
+    session: RunSession,
+    runAgentResult: RunAgentResult,
+  ): Promise<RunAgentResult> {
+    const { agent, executedToolCallIds } = session;
+    const { signal } = session.controller;
     const { newMessages } = runAgentResult;
     // Agent ID is guaranteed to be set by validateAndAssignAgentId
     const agentId = agent.agentId!;
@@ -351,7 +468,8 @@ export class RunHandler {
     for (const message of newMessages) {
       if (message.role === "assistant") {
         for (const toolCall of message.toolCalls || []) {
-          // Skip if already executed in this run chain or if a response
+          if (signal.aborted) break;
+          // Skip if already executed in this session or if a response
           // already exists in the current batch.
           if (executedToolCallIds.has(toolCall.id)) continue;
           if (
@@ -364,91 +482,83 @@ export class RunHandler {
 
           executedToolCallIds.add(toolCall.id);
 
-          const tool = this.getTool({
-            toolName: toolCall.function.name,
-            agentId: agent.agentId,
-          });
-          if (tool) {
-            const followUp = await this.executeSpecificTool(
-              tool,
-              toolCall,
-              message,
-              agent,
-              agentId,
-            );
-            if (followUp) {
-              needsFollowUp = true;
-            }
-          } else {
-            // Wildcard fallback for undefined tools
-            const wildcardTool = this.getTool({
-              toolName: "*",
+          const tool =
+            this.getTool({
+              toolName: toolCall.function.name,
               agentId: agent.agentId,
-            });
-            if (wildcardTool) {
-              const followUp = await this.executeWildcardTool(
-                wildcardTool,
-                toolCall,
-                message,
-                agent,
-                agentId,
-              );
-              if (followUp) {
-                needsFollowUp = true;
-              }
-            }
+            }) ?? this.getTool({ toolName: "*", agentId: agent.agentId });
+          if (
+            tool &&
+            (await this.executeTool(session, tool, toolCall, message, agentId))
+          ) {
+            needsFollowUp = true;
           }
         }
       }
     }
 
-    if (needsFollowUp) {
-      return await this.runAgent({ agent, executedToolCallIds });
+    if (needsFollowUp && !signal.aborted) {
+      if (session.followUpRuns < this._maxFollowUpRuns) {
+        session.followUpRuns++;
+        return await this.runSession(session);
+      }
+
+      await this.core.emitError({
+        error: new Error(
+          `Stopped after ${this._maxFollowUpRuns} automatic follow-up runs in a row. ` +
+            "The agent may be calling tools in a loop; raise `maxFollowUpRuns` if it needs more.",
+        ),
+        code: AjoraCoreErrorCode.FOLLOW_UP_LIMIT_REACHED,
+        context: { agentId, maxFollowUpRuns: this._maxFollowUpRuns },
+      });
     }
 
-    void this.core.suggestionEngine.reloadSuggestions(agentId);
+    // Suggestions belong to the newest session: a stopped one that ends late
+    // must not replace them.
+    if (!session.lastMessageIds) {
+      void this.core.suggestionEngine.reloadSuggestions(agentId);
+    }
 
     return runAgentResult;
   }
 
   /**
-   * Execute a specific tool
+   * Execute one tool call and add its result to the agent's messages.
+   * Returns whether the agent has to run again to see the result.
    */
-  private async executeSpecificTool(
+  private async executeTool(
+    session: RunSession,
     tool: FrontendTool<any>,
-    toolCall: any,
+    toolCall: ToolCall,
     message: Message,
-    agent: AbstractAgent,
     agentId: string,
   ): Promise<boolean> {
-    // Check if tool is constrained to a specific agent
-    if (tool?.agentId && tool.agentId !== agent.agentId) {
-      // Tool is not available for this agent, skip it
-      return false;
-    }
+    const { agent } = session;
+    const { signal } = session.controller;
+    const isWildcard =
+      tool.name === "*" && toolCall.function.name !== tool.name;
+    const toolType = isWildcard ? "wildcard" : "specific";
 
     let toolCallResult = "";
     let errorMessage: string | undefined;
     let isArgumentError = false;
 
-    if (tool?.handler) {
-      let parsedArgs: unknown;
-      try {
-        parsedArgs = JSON.parse(toolCall.function.arguments);
-      } catch (error) {
-        const parseError =
-          error instanceof Error ? error : new Error(String(error));
-        errorMessage = parseError.message;
+    if (tool.handler) {
+      const parsed = await parseToolArguments(tool, toolCall, isWildcard);
+      if (signal.aborted) return false;
+
+      if (parsed.error) {
+        errorMessage = parsed.error.message;
         isArgumentError = true;
         await this.core.emitError({
-          error: parseError,
+          error: parsed.error,
           code: AjoraCoreErrorCode.TOOL_ARGUMENT_PARSE_FAILED,
           context: {
             agentId: agentId,
             toolCallId: toolCall.id,
             toolName: toolCall.function.name,
             rawArguments: toolCall.function.arguments,
-            toolType: "specific",
+            toolType,
             messageId: message.id,
           },
         });
@@ -461,153 +571,16 @@ export class RunHandler {
             toolCallId: toolCall.id,
             agentId: agentId,
             toolName: toolCall.function.name,
-            args: parsedArgs,
+            args: parsed.args,
           }),
         "Subscriber onToolExecutionStart error:",
       );
 
-      if (!errorMessage) {
+      if (!errorMessage && !signal.aborted) {
         try {
-          const result = await tool.handler(parsedArgs as any, toolCall);
-          if (result === undefined || result === null) {
-            toolCallResult = "";
-          } else if (typeof result === "string") {
-            toolCallResult = result;
-          } else {
-            toolCallResult = JSON.stringify(result);
-          }
-        } catch (error) {
-          const handlerError =
-            error instanceof Error ? error : new Error(String(error));
-          errorMessage = handlerError.message;
-          await this.core.emitError({
-            error: handlerError,
-            code: AjoraCoreErrorCode.TOOL_HANDLER_FAILED,
-            context: {
-              agentId: agentId,
-              toolCallId: toolCall.id,
-              toolName: toolCall.function.name,
-              parsedArgs,
-              toolType: "specific",
-              messageId: message.id,
-            },
-          });
-        }
-      }
-
-      if (errorMessage) {
-        toolCallResult = `Error: ${errorMessage}`;
-      }
-
-      await this.core.notifySubscribers(
-        (subscriber) =>
-          subscriber.onToolExecutionEnd?.({
-            ajora: this.core,
-            toolCallId: toolCall.id,
-            agentId: agentId,
-            toolName: toolCall.function.name,
-            result: errorMessage ? "" : toolCallResult,
-            error: errorMessage,
-          }),
-        "Subscriber onToolExecutionEnd error:",
-      );
-
-      if (isArgumentError) {
-        throw new Error(errorMessage ?? "Tool execution failed");
-      }
-    }
-
-    if (!errorMessage || !isArgumentError) {
-      const messageIndex = agent.messages.findIndex((m) => m.id === message.id);
-      if (messageIndex === -1) {
-        return false;
-      }
-      const toolMessage = {
-        id: randomUUID(),
-        role: "tool" as const,
-        toolCallId: toolCall.id,
-        content: toolCallResult,
-      };
-      const msgs = agent.messages;
-      agent.setMessages([
-        ...msgs.slice(0, messageIndex + 1),
-        toolMessage,
-        ...msgs.slice(messageIndex + 1),
-      ]);
-
-      if (!errorMessage && tool?.followUp !== false) {
-        return true; // Needs follow-up
-      }
-    }
-
-    return false;
-  }
-
-  /**
-   * Execute a wildcard tool
-   */
-  private async executeWildcardTool(
-    wildcardTool: FrontendTool<any>,
-    toolCall: any,
-    message: Message,
-    agent: AbstractAgent,
-    agentId: string,
-  ): Promise<boolean> {
-    // Check if wildcard tool is constrained to a specific agent
-    if (wildcardTool?.agentId && wildcardTool.agentId !== agent.agentId) {
-      // Wildcard tool is not available for this agent, skip it
-      return false;
-    }
-
-    let toolCallResult = "";
-    let errorMessage: string | undefined;
-    let isArgumentError = false;
-
-    if (wildcardTool?.handler) {
-      let parsedArgs: unknown;
-      try {
-        parsedArgs = JSON.parse(toolCall.function.arguments);
-      } catch (error) {
-        const parseError =
-          error instanceof Error ? error : new Error(String(error));
-        errorMessage = parseError.message;
-        isArgumentError = true;
-        await this.core.emitError({
-          error: parseError,
-          code: AjoraCoreErrorCode.TOOL_ARGUMENT_PARSE_FAILED,
-          context: {
-            agentId: agentId,
-            toolCallId: toolCall.id,
-            toolName: toolCall.function.name,
-            rawArguments: toolCall.function.arguments,
-            toolType: "wildcard",
-            messageId: message.id,
-          },
-        });
-      }
-
-      const wildcardArgs = {
-        toolName: toolCall.function.name,
-        args: parsedArgs,
-      };
-
-      await this.core.notifySubscribers(
-        (subscriber) =>
-          subscriber.onToolExecutionStart?.({
-            ajora: this.core,
-            toolCallId: toolCall.id,
-            agentId: agentId,
-            toolName: toolCall.function.name,
-            args: wildcardArgs,
-          }),
-        "Subscriber onToolExecutionStart error:",
-      );
-
-      if (!errorMessage) {
-        try {
-          const result = await wildcardTool.handler(
-            wildcardArgs as any,
-            toolCall,
+          const result = await untilAborted(
+            tool.handler(parsed.args, toolCall, { signal }),
+            signal,
           );
           if (result === undefined || result === null) {
             toolCallResult = "";
@@ -620,19 +593,25 @@ export class RunHandler {
           const handlerError =
             error instanceof Error ? error : new Error(String(error));
           errorMessage = handlerError.message;
-          await this.core.emitError({
-            error: handlerError,
-            code: AjoraCoreErrorCode.TOOL_HANDLER_FAILED,
-            context: {
-              agentId: agentId,
-              toolCallId: toolCall.id,
-              toolName: toolCall.function.name,
-              parsedArgs: wildcardArgs,
-              toolType: "wildcard",
-              messageId: message.id,
-            },
-          });
+          if (!signal.aborted) {
+            await this.core.emitError({
+              error: handlerError,
+              code: AjoraCoreErrorCode.TOOL_HANDLER_FAILED,
+              context: {
+                agentId: agentId,
+                toolCallId: toolCall.id,
+                toolName: toolCall.function.name,
+                parsedArgs: parsed.args,
+                toolType,
+                messageId: message.id,
+              },
+            });
+          }
         }
+      }
+
+      if (signal.aborted) {
+        errorMessage = STOPPED_TOOL_ERROR;
       }
 
       if (errorMessage) {
@@ -651,36 +630,48 @@ export class RunHandler {
           }),
         "Subscriber onToolExecutionEnd error:",
       );
-
-      if (isArgumentError) {
-        throw new Error(errorMessage ?? "Tool execution failed");
-      }
     }
 
-    if (!errorMessage || !isArgumentError) {
-      const messageIndex = agent.messages.findIndex((m) => m.id === message.id);
-      if (messageIndex === -1) {
-        return false;
-      }
-      const toolMessage = {
-        id: randomUUID(),
-        role: "tool" as const,
-        toolCallId: toolCall.id,
-        content: toolCallResult,
-      };
-      const msgs = agent.messages;
-      agent.setMessages([
-        ...msgs.slice(0, messageIndex + 1),
-        toolMessage,
-        ...msgs.slice(messageIndex + 1),
-      ]);
+    // The abort listener has already answered every open tool call.
+    if (signal.aborted) return false;
 
-      if (!errorMessage && wildcardTool?.followUp !== false) {
-        return true; // Needs follow-up
-      }
+    if (!insertToolResult(agent, message.id, toolCall.id, toolCallResult)) {
+      return false;
     }
 
-    return false;
+    // The model has to see an argument error to correct itself. A handler that
+    // failed does not start a run on its own.
+    return (!errorMessage || isArgumentError) && tool.followUp !== false;
+  }
+
+  /**
+   * Give every unanswered tool call of a stopped session a result. Model
+   * providers reject a history in which a tool call has none, which would make
+   * the next user message fail.
+   */
+  private resolveOpenToolCalls(session: RunSession): void {
+    const { agent, priorMessageIds, lastMessageIds } = session;
+    if (agent.threadId !== session.threadId) return;
+
+    const messages = agent.messages ?? [];
+    const answered = new Set(
+      messages.map((m) => (m.role === "tool" ? m.toolCallId : undefined)),
+    );
+
+    for (const message of messages) {
+      if (message.role !== "assistant" || !message.toolCalls) continue;
+      if (priorMessageIds.has(message.id)) continue;
+      if (lastMessageIds && !lastMessageIds.has(message.id)) continue;
+      for (const toolCall of message.toolCalls) {
+        if (answered.has(toolCall.id)) continue;
+        insertToolResult(
+          agent,
+          message.id,
+          toolCall.id,
+          `Error: ${STOPPED_TOOL_ERROR}`,
+        );
+      }
+    }
   }
 
   /**
@@ -751,6 +742,124 @@ export class RunHandler {
           },
         );
       },
+    };
+  }
+}
+
+/**
+ * Parse a tool call's arguments and validate them against the tool's schema.
+ * On failure `args` is what could be parsed, for display and logging.
+ */
+async function parseToolArguments(
+  tool: FrontendTool<any>,
+  toolCall: ToolCall,
+  isWildcard: boolean,
+): Promise<{ args: any; error?: Error }> {
+  const toolName = toolCall.function.name;
+  // Models send nothing at all for tools without parameters.
+  const rawArguments = toolCall.function.arguments?.trim() || "{}";
+
+  let args: any;
+  try {
+    args = JSON.parse(rawArguments);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      args: isWildcard ? { toolName, args: undefined } : undefined,
+      error: new Error(
+        `The arguments for tool "${toolName}" are not valid JSON: ${reason}`,
+      ),
+    };
+  }
+  if (isWildcard) {
+    args = { toolName, args };
+  }
+
+  if (typeof tool.parameters?.safeParseAsync !== "function") {
+    return { args };
+  }
+
+  try {
+    const validation = await tool.parameters.safeParseAsync(args);
+    if (validation.success) {
+      return { args: validation.data };
+    }
+    const issues = validation.error.issues
+      .map(({ path, message }) => `${path.join(".") || "(root)"}: ${message}`)
+      .join("; ");
+    return {
+      args,
+      error: new Error(`Invalid arguments for tool "${toolName}": ${issues}`),
+    };
+  } catch (error) {
+    // A refinement or transform in the schema threw.
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      args,
+      error: new Error(
+        `The arguments for tool "${toolName}" could not be validated: ${reason}`,
+      ),
+    };
+  }
+}
+
+/** Settle with `promise`, or reject as soon as `signal` aborts. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new Error(STOPPED_TOOL_ERROR));
+    signal.addEventListener("abort", onAbort);
+    if (signal.aborted) onAbort();
+    Promise.resolve(promise)
+      .then(resolve, reject)
+      .finally(() => signal.removeEventListener("abort", onAbort));
+  });
+}
+
+/**
+ * Add a tool result right after the assistant message that called the tool.
+ * Returns false when that message is gone, e.g. because the thread changed
+ * while the tool was running.
+ */
+function insertToolResult(
+  agent: AbstractAgent,
+  messageId: string,
+  toolCallId: string,
+  content: string,
+): boolean {
+  const messages = agent.messages;
+  const messageIndex = messages.findIndex((m) => m.id === messageId);
+  if (messageIndex === -1) {
+    return false;
+  }
+  agent.setMessages([
+    ...messages.slice(0, messageIndex),
+    withParsableArguments(messages[messageIndex]!, toolCallId),
+    { id: randomUUID(), role: "tool" as const, toolCallId, content },
+    ...messages.slice(messageIndex + 1),
+  ]);
+  return true;
+}
+
+/**
+ * Arguments that are empty, malformed or cut off by a stop would break the next
+ * request: runtimes parse them again when they convert the history for the
+ * model provider.
+ */
+function withParsableArguments(message: Message, toolCallId: string): Message {
+  if (message.role !== "assistant") return message;
+  const toolCall = message.toolCalls?.find((call) => call.id === toolCallId);
+  if (!toolCall) return message;
+  try {
+    JSON.parse(toolCall.function.arguments);
+    return message;
+  } catch {
+    return {
+      ...message,
+      toolCalls: message.toolCalls!.map((call) =>
+        call.id === toolCallId
+          ? { ...call, function: { ...call.function, arguments: "{}" } }
+          : call,
+      ),
     };
   }
 }

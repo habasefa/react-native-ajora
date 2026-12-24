@@ -22,6 +22,7 @@ import { useAjora } from "../../providers/AjoraProvider";
 import { AbstractAgent } from "@ag-ui/client";
 import { renderSlot, SlotValue } from "../../lib/slots";
 import { computeRegenerateSlice } from "../../lib/regenerate-slice";
+import { ChatSheetProvider } from "../sheets/SheetHost";
 import UserMessageActionSheet from "../sheets/UserMessageActionSheet";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import * as Clipboard from "expo-clipboard";
@@ -212,6 +213,13 @@ export function AjoraChat({
     UserMessage | undefined
   >();
   const [error, setError] = useState<AjoraChatError | null>(null);
+  // True when the failed message went back to the composer. Retrying the run
+  // would then have no message to answer, so Send is the only retry.
+  const [isDraftRestored, setIsDraftRestored] = useState(false);
+  const clearError = useCallback(() => {
+    setError(null);
+    setIsDraftRestored(false);
+  }, []);
 
   // Tracks whether the user has an in-flight message send. Distinct from
   // `agent.isRunning`, which also flips true while `connectAgent` holds an
@@ -378,9 +386,42 @@ export function AjoraChat({
     setCurrentDraft(value);
   }, []);
 
+  // Runs awaited below, newest included. Stopping removes them, which marks
+  // their rejection as the user's doing: fetch implementations reject an
+  // aborted request with different errors, so the error itself cannot tell.
+  const pendingRunsRef = useRef(new Set<object>());
+
+  const runCurrentAgent = useCallback(
+    async (onFailure?: () => void) => {
+      const run = {};
+      pendingRunsRef.current.add(run);
+      setIsSending(true);
+      try {
+        await ajora.runAgent({ agent, modelId: resolvedModelId });
+      } catch (err: any) {
+        if (!pendingRunsRef.current.has(run)) return;
+        console.error("AjoraChat: runAgent failed", err);
+        onFailure?.();
+        setError(parseAjoraError(err));
+        props.onSendError?.(err);
+      } finally {
+        pendingRunsRef.current.delete(run);
+        setIsSending(pendingRunsRef.current.size > 0);
+      }
+    },
+    [agent, ajora, props.onSendError, resolvedModelId, parseAjoraError],
+  );
+
+  const activeThreadIdRef = useRef(resolvedThreadId);
+  activeThreadIdRef.current = resolvedThreadId;
+
   const onSubmitInput = useCallback(
-    async (value: string, attachments?: FileAttachment[]) => {
-      setError(null);
+    async (
+      value: string,
+      attachments?: FileAttachment[],
+      restore?: () => boolean,
+    ) => {
+      clearError();
       // Clear the draft for the active thread on send so the input is
       // empty next time the user returns. AjoraChatInput already clears
       // its internal display value via our controlled `value=""`.
@@ -388,59 +429,51 @@ export function AjoraChat({
         draftsRef.current.delete(resolvedThreadId);
         setCurrentDraft("");
       }
+      const messageId = randomUUID();
       agent.addMessage({
-        id: randomUUID(),
+        id: messageId,
         role: "user",
         content: buildUserMessageContent(value, attachments),
       });
-      setIsSending(true);
-      try {
-        await ajora.runAgent({ agent, modelId: resolvedModelId });
-      } catch (err: any) {
-        console.error("AjoraChat: runAgent failed", err);
-        setError(parseAjoraError(err));
-        props.onSendError?.(err);
-      } finally {
-        setIsSending(false);
-      }
+      let hasRunStarted = false;
+      const runSubscription = agent.subscribe({
+        onRunStartedEvent: () => {
+          hasRunStarted = true;
+        },
+      });
+      await runCurrentAgent(() => {
+        // The message lives in exactly one place: back in the composer if the
+        // runtime never took it and the composer is free, else the transcript.
+        if (
+          !hasRunStarted &&
+          activeThreadIdRef.current === resolvedThreadId &&
+          restore?.()
+        ) {
+          agent.setMessages(agent.messages.filter((m) => m.id !== messageId));
+          setIsDraftRestored(true);
+        }
+      });
+      runSubscription.unsubscribe();
     },
-    [
-      agent,
-      ajora,
-      props.onSendError,
-      resolvedModelId,
-      consumerControlsInput,
-      resolvedThreadId,
-    ],
+    [agent, runCurrentAgent, consumerControlsInput, resolvedThreadId],
   );
 
   const handleSelectSuggestion = useCallback(
     async (suggestion: Suggestion) => {
-      setError(null);
+      clearError();
       agent.addMessage({
         id: randomUUID(),
         role: "user",
         content: suggestion.message,
       });
 
-      setIsSending(true);
-      try {
-        await ajora.runAgent({ agent, modelId: resolvedModelId });
-      } catch (err: any) {
-        console.error(
-          "AjoraChat: runAgent failed after selecting suggestion",
-          err,
-        );
-        setError(parseAjoraError(err));
-        props.onSendError?.(err);
-      } finally {
-        setIsSending(false);
-      }
+      await runCurrentAgent();
     },
-    [agent, ajora, props.onSendError, resolvedModelId],
+    [agent, runCurrentAgent],
   );
 
   const stopCurrentRun = useCallback(() => {
+    pendingRunsRef.current.clear();
     try {
       ajora.stopAgent({ agent });
     } catch (error) {
@@ -455,7 +488,7 @@ export function AjoraChat({
 
   const handleRegenerate = useCallback(
     async (messageToRegenerate: { id: string }) => {
-      setError(null);
+      clearError();
       const slice = computeRegenerateSlice(
         agent.messages,
         messageToRegenerate.id,
@@ -471,33 +504,15 @@ export function AjoraChat({
       // the UI clears the stale assistant bubble before the new run streams.
       agent.setMessages(slice.messagesToKeep);
 
-      setIsSending(true);
-      try {
-        await ajora.runAgent({ agent, modelId: resolvedModelId });
-      } catch (err: any) {
-        console.error("AjoraChat: regenerate failed", err);
-        setError(parseAjoraError(err));
-        props.onSendError?.(err);
-      } finally {
-        setIsSending(false);
-      }
+      await runCurrentAgent();
     },
-    [agent, ajora, props.onSendError, resolvedModelId, parseAjoraError],
+    [agent, runCurrentAgent],
   );
 
   const handleRetryError = useCallback(async () => {
-    setError(null);
-    setIsSending(true);
-    try {
-      await ajora.runAgent({ agent, modelId: resolvedModelId });
-    } catch (err: any) {
-      console.error("AjoraChat: runAgent failed on retry", err);
-      setError(parseAjoraError(err));
-      props.onSendError?.(err);
-    } finally {
-      setIsSending(false);
-    }
-  }, [agent, ajora, props.onSendError, resolvedModelId, parseAjoraError]);
+    clearError();
+    await runCurrentAgent();
+  }, [runCurrentAgent]);
 
   const handleMessageLongPress = useCallback((message: any) => {
     if (message.role === "user") {
@@ -545,7 +560,7 @@ export function AjoraChat({
       userTextRenderer,
       assistantTextRenderer,
       error,
-      onRetryError: handleRetryError,
+      onRetryError: isDraftRestored ? undefined : handleRetryError,
     },
     {
       ...restProps,
@@ -582,7 +597,7 @@ export function AjoraChat({
           onChange: handleDraftChange,
         }),
   } as Partial<AjoraChatInputProps> & {
-    onSubmitMessage: (value: string, attachments?: FileAttachment[]) => void;
+    onSubmitMessage: NonNullable<AjoraChatInputProps["onSubmitMessage"]>;
   };
 
   finalInputProps.mode = isSending
@@ -619,13 +634,18 @@ export function AjoraChat({
         labels={labels}
         isModalDefaultOpen={isModalDefaultOpen}
       >
-        {RenderedChatView}
-        <UserMessageActionSheet
-          ref={userMessageSheetRef}
-          message={selectedUserMessage}
-          onRegenerate={handleActionRegenerate}
-          onCopy={handleCopyMessage}
-        />
+        <ChatSheetProvider
+          sheet={
+            <UserMessageActionSheet
+              ref={userMessageSheetRef}
+              message={selectedUserMessage}
+              onRegenerate={handleActionRegenerate}
+              onCopy={handleCopyMessage}
+            />
+          }
+        >
+          {RenderedChatView}
+        </ChatSheetProvider>
       </AjoraChatConfigurationProvider>
     </AjoraChatErrorBoundary>
   );

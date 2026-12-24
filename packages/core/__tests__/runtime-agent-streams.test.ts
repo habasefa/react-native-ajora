@@ -1,0 +1,196 @@
+import { ProxiedAjoraRuntimeAgent, StatelessAjoraRuntimeAgent } from "../agent";
+import { AjoraCore } from "../core";
+import * as patch from "../../shared/http-request-patch";
+
+vi.mock("../../shared/http-request-patch", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../shared/http-request-patch")>();
+  return { patchedRunHttpRequest: vi.fn(actual.patchedRunHttpRequest) };
+});
+
+const encoder = new TextEncoder();
+const STARTED = { type: "RUN_STARTED", threadId: "t", runId: "r" };
+const FINISHED = { type: "RUN_FINISHED", threadId: "t", runId: "r" };
+
+/** An SSE response the test feeds by hand; it fails when the request aborts. */
+function openStream(signal?: AbortSignal | null) {
+  let controller!: ReadableStreamDefaultController;
+  const body = new ReadableStream({ start: (c) => void (controller = c) });
+  signal?.addEventListener("abort", () =>
+    controller.error(new DOMException("Aborted", "AbortError")),
+  );
+  return {
+    response: new Response(body as any, {
+      headers: { "content-type": "text/event-stream" },
+    }),
+    send: (...events: object[]) =>
+      events.forEach((event) =>
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`)),
+      ),
+    comment: () => controller.enqueue(encoder.encode(": keep-alive\n\n")),
+    close: () => controller.close(),
+  };
+}
+
+describe("runtime agent streams", () => {
+  const originalFetch = global.fetch;
+  let fetchMock: ReturnType<typeof vi.fn>;
+  let streams: ReturnType<typeof openStream>[];
+
+  beforeEach(() => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(patch.patchedRunHttpRequest).mockClear();
+    streams = [];
+    fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+      if (/\/stop\//.test(url)) return new Response("{}");
+      if (init.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      const stream = openStream(init.signal);
+      streams.push(stream);
+      return stream.response;
+    });
+    global.fetch = fetchMock as any;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    global.fetch = originalFetch;
+  });
+
+  const createAgent = (transport: "rest" | "single" = "rest") =>
+    new ProxiedAjoraRuntimeAgent({
+      runtimeUrl: "https://runtime.example",
+      agentId: "my agent",
+      threadId: "t",
+      headers: { Authorization: "Bearer x" },
+      transport,
+    });
+
+  const finish = async (index = 0) => {
+    await vi.waitFor(() => expect(streams.length).toBeGreaterThan(index));
+    streams[index]!.send(STARTED, FINISHED);
+    streams[index]!.close();
+  };
+
+  describe("connectAgent", () => {
+    it("does not cut a stream that is still live after 15 s", async () => {
+      vi.useFakeTimers();
+      const agent = createAgent();
+      const done = vi.fn();
+      const connected = agent.connectAgent({}).then(done);
+      await vi.advanceTimersByTimeAsync(5_000);
+      streams[0]!.send(STARTED);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(agent.isRunning).toBe(true);
+      expect(done).not.toHaveBeenCalled();
+
+      streams[0]!.send(FINISHED);
+      streams[0]!.close();
+      await vi.advanceTimersByTimeAsync(0);
+      await connected;
+      expect(done).toHaveBeenCalled();
+    });
+
+    it("gives up when no event arrives within 15 s", async () => {
+      vi.useFakeTimers();
+      const agent = createAgent();
+      const result = expect(agent.connectAgent({})).rejects.toThrow(
+        /15000ms/,
+      );
+      await vi.advanceTimersByTimeAsync(10_000);
+      streams[0]!.comment();
+      await vi.advanceTimersByTimeAsync(5_000);
+      await result;
+      expect(agent.isRunning).toBe(false);
+      expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true);
+    });
+
+    it("leaves a run that replaced it alone when it times out", async () => {
+      vi.useFakeTimers();
+      const agent = createAgent();
+      const connected = agent.connectAgent({}).catch(() => {});
+      await vi.advanceTimersByTimeAsync(1_000);
+      const run = agent.runAgent({});
+      await vi.advanceTimersByTimeAsync(16_000);
+      await connected;
+      expect(fetchMock.mock.calls[1]![1].signal.aborted).toBe(false);
+      streams[1]!.send(STARTED, FINISHED);
+      streams[1]!.close();
+      await vi.advanceTimersByTimeAsync(0);
+      await run;
+    });
+
+    it("works after a stop", async () => {
+      const agent = createAgent();
+      await agent.abortRun();
+      const connected = agent.connectAgent({});
+      await finish();
+      await expect(connected).resolves.toBeDefined();
+    });
+
+    it("works through the core after a stop, and stops again", async () => {
+      const core = new AjoraCore({});
+      const agent = createAgent();
+      await core.stopAgent({ agent });
+      const connected = core.connectAgent({ agent });
+      await vi.waitFor(() => expect(streams).toHaveLength(1));
+      const { signal } = fetchMock.mock.calls.slice(-1)[0]![1];
+      expect(signal.aborted).toBe(false);
+      streams[0]!.send(STARTED);
+      void core.stopAgent({ agent });
+      expect(signal.aborted).toBe(true);
+      await connected;
+    });
+  });
+
+  it.each([
+    ["rest", "run", "https://runtime.example/agent/my%20agent/run"],
+    ["rest", "connect", "https://runtime.example/agent/my agent/connect"],
+    ["single", "run", "https://runtime.example"],
+    ["single", "connect", "https://runtime.example"],
+  ] as const)(
+    "sends %s %s requests through the React Native streaming path",
+    async (transport, kind, url) => {
+      const agent = createAgent(transport);
+      const result =
+        kind === "run" ? agent.runAgent({}) : agent.connectAgent({});
+      await finish();
+      await result;
+      expect(patch.patchedRunHttpRequest).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(patch.patchedRunHttpRequest).mock.calls[0]![0]).toBe(url);
+    },
+  );
+
+  it("keeps the REST run request as it was", async () => {
+    const agent = createAgent();
+    const run = agent.runAgent({ runId: "r", forwardedProps: { a: 1 } });
+    await finish();
+    await run;
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(init.method).toBe("POST");
+    expect(init.headers).toEqual({
+      Authorization: "Bearer x",
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    });
+    expect(JSON.parse(init.body)).toEqual({
+      threadId: "t",
+      runId: "r",
+      tools: [],
+      context: [],
+      forwardedProps: { a: 1 },
+      state: {},
+      messages: [],
+    });
+  });
+
+  it("sends stateless REST runs through the React Native streaming path", async () => {
+    const agent = new StatelessAjoraRuntimeAgent({
+      url: "https://runtime.example/s",
+    });
+    const run = agent.runAgent({});
+    await finish();
+    await run;
+    expect(patch.patchedRunHttpRequest).toHaveBeenCalledTimes(1);
+  });
+});

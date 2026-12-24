@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import Ionicons from "@react-native-vector-icons/ionicons/static";
 import Lightbox from "react-native-lightbox-v2";
+import { getOpenableUrl } from "../../../markdown/openable-url";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 
 /**
@@ -139,8 +140,13 @@ interface FileChipProps {
   uri?: string;
 }
 
-const FileChip: React.FC<FileChipProps> = ({ filename, mimeType, uri }) => {
+const FileChip: React.FC<FileChipProps> = ({
+  filename,
+  mimeType,
+  uri: sourceUri,
+}) => {
   const theme = useAjoraTheme();
+  const uri = sourceUri ? getOpenableUrl(sourceUri) : undefined;
 
   const iconName: React.ComponentProps<typeof Ionicons>["name"] =
     mimeType === "application/pdf"

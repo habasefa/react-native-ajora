@@ -26,8 +26,10 @@ have identified the conflicting package.
 
 ### Reanimated worklet error
 
-Confirm the Babel plugin required by the installed Reanimated version is last
-in the plugin list, then restart with a cleared cache:
+Expo adds the Babel plugin by itself; remove it from your own Babel config if it
+is listed there. In a bare project, confirm that the plugin required by the
+installed Reanimated version is last in the plugin list. Then restart with a
+cleared cache:
 
 ```bash
 npx expo start --clear
@@ -36,6 +38,21 @@ npx expo start --clear
 For a development build, rebuild after changing Babel or native dependencies.
 If your Reanimated version requires `react-native-worklets/plugin`, use that
 plugin instead of the older `react-native-reanimated/plugin`.
+
+### Invalid hook call
+
+Run `npm ls react`. If it lists more than one version, install the `react-dom`
+version that matches your React:
+
+```bash
+npx expo install react-dom
+```
+
+### BottomSheetModalInternalContext cannot be null
+
+A sheet was rendered without a `BottomSheetModalProvider`. The chat components
+bring one, but `AjoraChatInput` and the sheets used on their own need your app
+to wrap them in the provider from `@gorhom/bottom-sheet`.
 
 ### Vector icons show missing glyphs
 
@@ -181,8 +198,9 @@ Watch the Metro logs for duplicate-tool or handler errors.
 
 ## Human-in-the-loop UI stays pending
 
-The interactive tool resolves only when its renderer calls `respond`. Ensure
-the tool is in `executing` status before showing approval controls, and call
+The interactive tool waits until its renderer calls `respond`, the user stops
+the run, or the component that called `useHumanInTheLoop` unmounts. Ensure the
+tool is in `executing` status before showing approval controls, and call
 `respond` with the value the runtime expects.
 
 ## Attachments are unavailable

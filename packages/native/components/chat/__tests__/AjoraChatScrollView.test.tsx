@@ -56,6 +56,11 @@ vi.mock("@shopify/flash-list", () => ({
   }),
 }));
 
+vi.mock("@gorhom/bottom-sheet", () => ({
+  BottomSheetModalProvider: ({ children }: any) => children,
+  useBottomSheetModalInternal: () => null,
+}));
+
 vi.mock("@react-native-vector-icons/ionicons/static", () => ({
   default: ({ name }: { name: string }) =>
     React.createElement("i", { "data-icon": name }, null),

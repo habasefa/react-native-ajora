@@ -9,6 +9,7 @@ import {
   StateDeltaEvent,
   MessagesSnapshotEvent,
 } from "@ag-ui/client";
+import { deepClone } from "../../shared";
 import type { AjoraCore } from "./core";
 
 /**
@@ -97,7 +98,7 @@ export class StateManager {
     const state = this.stateByRun.get(agentId)?.get(threadId)?.get(runId);
     if (!state) return undefined;
     // Return a deep copy to prevent mutations
-    return structuredClone(state);
+    return deepClone(state);
   }
 
   /**
@@ -228,7 +229,7 @@ export class StateManager {
     const threadStates = agentStates.get(threadId)!;
 
     // Deep copy the state to prevent mutations
-    threadStates.set(runId, structuredClone(state));
+    threadStates.set(runId, deepClone(state));
   }
 
   /**

@@ -1,37 +1,36 @@
 # Example App
 
-A React Native Expo app demonstrating `react-native-ajora` with a [prepx-ai](https://github.com/habasefa/prepx-ai) backend.
+The smallest Expo app that uses `react-native-ajora`: it connects to an agent
+runtime and shows the default chat.
 
 ## Prerequisites
 
 - Node.js 18+
-- A running prepx-ai server (default: `http://localhost:3000`)
+- Xcode or Android Studio. The app has native modules that Expo Go does not
+  include, so it runs as a development build.
+- A CopilotKit-compatible runtime with an agent named `default`, using the
+  single-endpoint transport
 
 ## Setup
 
-1. Start the prepx-ai server:
-
-```bash
-cd path/to/prepx-ai
-npm run start:dev
-```
-
-2. Install dependencies:
+1. Install dependencies:
 
 ```bash
 cd example-app
 npm install
 ```
 
-3. (Optional) Configure the server URL in `.env`:
+2. (Optional) Configure the runtime URL in `.env`. The default is
+   `http://localhost:3000/api/copilotkit`:
 
 ```
-EXPO_PUBLIC_RUNTIME_URL=http://localhost:3000/api/copilotkit
+EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/copilotkit
 ```
 
-For a physical device, use your machine's LAN IP instead of `localhost`.
+On a physical device, use your machine's LAN IP. The Android emulator reaches
+your machine at `10.0.2.2`.
 
-4. Run the app:
+3. Build and run the app:
 
 ```bash
 # iOS
@@ -41,14 +40,13 @@ npm run ios
 npm run android
 ```
 
-## How it works
+## Working on the library
 
-The app uses `AjoraProvider` to connect to prepx-ai's Express single-route endpoint (`/api/copilotkit`), then renders `AjoraChat` for a full AI chat experience.
+`npm install` copies the library from the repository root, as it would be
+published (see `.npmrc`). After changing the library, copy it again and restart
+Metro with an empty cache:
 
-```tsx
-<AjoraProvider runtimeUrl="http://localhost:3000/api/copilotkit" useSingleEndpoint>
-  <AjoraChat agentId="default" />
-</AjoraProvider>
+```bash
+npm run update-library
+npx expo start --clear
 ```
-
-Available agents from prepx-ai: `default` (Magnus), `llm`, `study`.

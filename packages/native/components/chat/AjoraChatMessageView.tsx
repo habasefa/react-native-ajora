@@ -1,7 +1,7 @@
 // @ts-nocheck
 import * as React from "react";
 import { View, StyleSheet, StyleProp, ViewStyle } from "react-native";
-import { renderSlot, WithSlots } from "../../lib/slots";
+import { renderSlot, shallowEqual, WithSlots } from "../../lib/slots";
 import AjoraChatAssistantMessage from "./AjoraChatAssistantMessage";
 import AjoraChatUserMessage from "./AjoraChatUserMessage";
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
@@ -16,31 +16,60 @@ import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
 import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
 
+/**
+ * Inline slot values (`{ showCopyButton: false }`) are new objects on every
+ * parent render; comparing their contents keeps the row memoized.
+ */
+function sameSlot(prev: unknown, next: unknown): boolean {
+  if (prev === next) return true;
+  return (
+    !!prev &&
+    !!next &&
+    typeof prev === "object" &&
+    typeof next === "object" &&
+    shallowEqual(prev as any, next as any)
+  );
+}
+
+/**
+ * Stable identity over the latest callback, so memoized rows never call an
+ * outdated one and never re-render just because it changed.
+ */
+function useLatestCallback<A extends unknown[]>(
+  callback: ((...args: A) => void) | undefined,
+): ((...args: A) => void) | undefined {
+  const callbackRef = React.useRef(callback);
+  callbackRef.current = callback;
+  const stable = React.useCallback(
+    (...args: A) => callbackRef.current?.(...args),
+    [],
+  );
+  return callback ? stable : undefined;
+}
+
 const MemoizedAssistantMessage = React.memo(
   function MemoizedAssistantMessage({
     message,
     messages,
     isRunning,
     onRegenerate,
-    AssistantMessageComponent,
+    slot,
     textRenderer,
   }: {
     message: AssistantMessage;
     messages: Message[];
     isRunning: boolean;
     onRegenerate?: (message: AssistantMessage) => void;
-    AssistantMessageComponent: typeof AjoraChatAssistantMessage;
+    slot?: AjoraChatMessageViewProps["assistantMessage"];
     textRenderer?: (props: { content: string }) => React.ReactNode;
   }) {
-    return (
-      <AssistantMessageComponent
-        message={message}
-        messages={messages}
-        isRunning={isRunning}
-        onRegenerate={onRegenerate}
-        textRenderer={textRenderer}
-      />
-    );
+    return renderSlot(slot, AjoraChatAssistantMessage, {
+      message,
+      messages,
+      isRunning,
+      onRegenerate,
+      textRenderer,
+    });
   },
   (prevProps, nextProps) => {
     if (prevProps.message.id !== nextProps.message.id) return false;
@@ -88,12 +117,8 @@ const MemoizedAssistantMessage = React.memo(
     if (nextIsLatest && prevProps.isRunning !== nextProps.isRunning)
       return false;
 
-    if (
-      prevProps.AssistantMessageComponent !==
-      nextProps.AssistantMessageComponent
-    )
-      return false;
-
+    if (!sameSlot(prevProps.slot, nextProps.slot)) return false;
+    if (prevProps.onRegenerate !== nextProps.onRegenerate) return false;
     if (prevProps.textRenderer !== nextProps.textRenderer) return false;
 
     return true;
@@ -103,28 +128,26 @@ const MemoizedAssistantMessage = React.memo(
 const MemoizedUserMessage = React.memo(
   function MemoizedUserMessage({
     message,
-    UserMessageComponent,
+    slot,
     onLongPress,
     textRenderer,
   }: {
     message: UserMessage;
-    UserMessageComponent: typeof AjoraChatUserMessage;
+    slot?: AjoraChatMessageViewProps["userMessage"];
     onLongPress?: (message: UserMessage) => void;
     textRenderer?: (props: { content: string }) => React.ReactNode;
   }) {
-    return (
-      <UserMessageComponent
-        message={message}
-        onLongPress={onLongPress ? () => onLongPress(message) : undefined}
-        textRenderer={textRenderer}
-      />
-    );
+    return renderSlot(slot, AjoraChatUserMessage, {
+      message,
+      onLongPress: onLongPress ? () => onLongPress(message) : undefined,
+      textRenderer,
+    });
   },
   (prevProps, nextProps) => {
     if (prevProps.message.id !== nextProps.message.id) return false;
     if (prevProps.message.content !== nextProps.message.content) return false;
-    if (prevProps.UserMessageComponent !== nextProps.UserMessageComponent)
-      return false;
+    if (!sameSlot(prevProps.slot, nextProps.slot)) return false;
+    if (prevProps.onLongPress !== nextProps.onLongPress) return false;
     if (prevProps.textRenderer !== nextProps.textRenderer) return false;
     return true;
   },
@@ -251,6 +274,8 @@ export function useRenderMessage({
 }) {
   const renderCustomMessage = useRenderCustomMessages();
   const renderActivityMessage = useRenderActivityMessage();
+  const handleRegenerate = useLatestCallback(onRegenerate);
+  const handleLongPress = useLatestCallback(onMessageLongPress);
 
   return React.useCallback(
     (message: Message, _index: number): React.ReactElement | null => {
@@ -268,34 +293,24 @@ export function useRenderMessage({
       }
 
       if (message.role === "assistant") {
-        const AssistantComponent = (
-          typeof assistantMessage === "function"
-            ? assistantMessage
-            : AjoraChatAssistantMessage
-        ) as typeof AjoraChatAssistantMessage;
-
         parts.push(
           <MemoizedAssistantMessage
             key={message.id}
             message={message as AssistantMessage}
             messages={messages}
             isRunning={isRunning}
-            onRegenerate={onRegenerate}
-            AssistantMessageComponent={AssistantComponent}
+            onRegenerate={handleRegenerate}
+            slot={assistantMessage}
             textRenderer={assistantTextRenderer ?? textRenderer}
           />,
         );
       } else if (message.role === "user") {
-        const UserComponent = (
-          typeof userMessage === "function" ? userMessage : AjoraChatUserMessage
-        ) as typeof AjoraChatUserMessage;
-
         parts.push(
           <MemoizedUserMessage
             key={message.id}
             message={message as UserMessage}
-            UserMessageComponent={UserComponent}
-            onLongPress={onMessageLongPress}
+            slot={userMessage}
+            onLongPress={handleLongPress}
             textRenderer={userTextRenderer ?? textRenderer}
           />,
         );
@@ -328,8 +343,8 @@ export function useRenderMessage({
       userMessage,
       messages,
       isRunning,
-      onRegenerate,
-      onMessageLongPress,
+      handleRegenerate,
+      handleLongPress,
       textRenderer,
       userTextRenderer,
       assistantTextRenderer,

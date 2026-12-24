@@ -47,7 +47,6 @@ import {
   AjoraChatDefaultLabels,
 } from "../../providers/AjoraChatConfigurationProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
-import { AjoraChatAudioRecorder } from "./AjoraChatAudioRecorder";
 import {
   AttachmentSheet,
   type AttachmentType,
@@ -142,17 +141,26 @@ export interface AjoraChatInputProps {
   mode?: AjoraChatInputMode;
   /** Whether auto-focus is enabled */
   autoFocus?: boolean;
-  /** Callback when message is submitted */
-  onSubmitMessage?: (value: string, attachments?: FileAttachment[]) => void;
+  /**
+   * Callback when message is submitted. The composer clears itself right
+   * away; if the message turns out not to be accepted, call `restore` to put
+   * it back. It returns `false`, and changes nothing, when the user has
+   * already started another message.
+   */
+  onSubmitMessage?: (
+    value: string,
+    attachments?: FileAttachment[],
+    restore?: () => boolean,
+  ) => void;
   /** Callback to stop the current operation */
   onStop?: () => void;
   /** Whether the agent is currently running */
   isRunning?: boolean;
   /** Callback when transcription starts */
   onStartTranscribe?: () => void;
-  /** Callback when transcription is cancelled */
+  /** @deprecated Never called; wire cancel into your own `audioRecorder`. */
   onCancelTranscribe?: () => void;
-  /** Callback when transcription is finished */
+  /** @deprecated Never called; wire finish into your own `audioRecorder`. */
   onFinishTranscribe?: () => void;
   /** Controlled value */
   value?: string;
@@ -210,7 +218,7 @@ export interface AjoraChatInputProps {
   stopButton?: React.ReactElement;
   /** Custom start transcribe button component */
   startTranscribeButton?: React.ReactElement;
-  /** Custom audio recorder component */
+  /** Recorder shown instead of the text input while `mode` is "transcribe" */
   audioRecorder?: React.ReactElement;
   /** Render function for custom layout */
   children?: (props: AjoraChatInputChildrenArgs) => React.ReactNode;
@@ -280,7 +288,7 @@ export interface AjoraChatInputChildrenArgs {
   sendButton: React.ReactElement;
   stopButton: React.ReactElement;
   startTranscribeButton: React.ReactElement;
-  audioRecorder: React.ReactElement;
+  audioRecorder: React.ReactElement | null;
   agentSelector: React.ReactElement;
   addButton: React.ReactElement | null;
   settingsButton: React.ReactElement;
@@ -664,6 +672,8 @@ AgentSelector.displayName = "AjoraChatInput.AgentSelector";
 interface AttachmentPreviewProps {
   attachments: AttachmentPreviewItem[];
   onRemove: (id: string) => void;
+  /** Uploads a failed attachment again. */
+  onRetry?: (id: string) => void;
   colors: Required<NonNullable<AjoraChatInputTheme["colors"]>>;
   testID?: string;
 }
@@ -676,9 +686,12 @@ const ATTACHMENT_PREVIEW_SIZE = 56;
 const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({
   attachments,
   onRemove,
+  onRetry,
   colors,
   testID,
 }) => {
+  const labels = useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
+
   if (!attachments || attachments.length === 0) return null;
 
   return (
@@ -768,21 +781,39 @@ const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({
             )}
 
             {/* Error indicator */}
-            {attachment.uploadState === "error" && (
-              <View
-                style={[
-                  attachmentPreviewStyles.spinnerOverlay,
-                  // Use error color with opacity for error state
-                  { backgroundColor: colors.error, opacity: 0.8 },
-                ]}
-              >
-                <Ionicons
-                  name="alert-circle"
-                  size={20}
-                  color={colors.background}
-                />
-              </View>
-            )}
+            {attachment.uploadState === "error" &&
+              (onRetry && attachment.uploadError?.retryable !== false ? (
+                <Pressable
+                  onPress={() => onRetry(attachment.id)}
+                  style={[
+                    attachmentPreviewStyles.spinnerOverlay,
+                    { backgroundColor: colors.error, opacity: 0.8 },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={labels.attachmentRetryLabel}
+                  accessibilityHint={attachment.uploadError?.message}
+                >
+                  <Ionicons
+                    name="refresh"
+                    size={24}
+                    color={colors.background}
+                  />
+                </Pressable>
+              ) : (
+                <View
+                  style={[
+                    attachmentPreviewStyles.spinnerOverlay,
+                    // Use error color with opacity for error state
+                    { backgroundColor: colors.error, opacity: 0.8 },
+                  ]}
+                >
+                  <Ionicons
+                    name="alert-circle"
+                    size={20}
+                    color={colors.background}
+                  />
+                </View>
+              ))}
           </View>
 
           {/* Remove Button */}
@@ -879,8 +910,6 @@ const AjoraChatInputComponent = forwardRef<
     onStop,
     isRunning = false,
     onStartTranscribe,
-    onCancelTranscribe,
-    onFinishTranscribe,
     value,
     onChange,
     theme,
@@ -899,7 +928,7 @@ const AjoraChatInputComponent = forwardRef<
     sendButton: customSendButton,
     stopButton: customStopButton,
     startTranscribeButton: customStartTranscribeButton,
-    audioRecorder: customAudioRecorder,
+    audioRecorder = null,
     children,
     style,
     onAttachmentSelect,
@@ -1093,6 +1122,19 @@ const AjoraChatInputComponent = forwardRef<
     onChange?.("");
   }, [isControlled, onChange]);
 
+  // Read by `restore`, which runs after the composer has re-rendered.
+  const latestRef = useRef({ value: resolvedValue, hasAttachments });
+  latestRef.current = { value: resolvedValue, hasAttachments };
+  const handleChangeTextRef = useRef(handleChangeText);
+  handleChangeTextRef.current = handleChangeText;
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const handleSend = useCallback(() => {
     if (!canSend) return;
 
@@ -1101,7 +1143,17 @@ const AjoraChatInputComponent = forwardRef<
     // and empties the list. The snapshot is safe to pass along because every
     // entry is already in "uploaded" state (guaranteed by canSend).
     const toSend = uploader.attachments;
-    onSubmitMessage?.(trimmedValue, toSend);
+    const restore = () => {
+      const { value: typedSince, hasAttachments: attachedSince } =
+        latestRef.current;
+      if (!isMountedRef.current || typedSince.trim() || attachedSince) {
+        return false;
+      }
+      handleChangeTextRef.current(resolvedValue);
+      uploader.restore(toSend);
+      return true;
+    };
+    onSubmitMessage?.(trimmedValue, toSend, restore);
     clearInputValue();
     uploader.clear();
 
@@ -1254,7 +1306,7 @@ const AjoraChatInputComponent = forwardRef<
       value={resolvedValue}
       onChangeText={handleChangeText}
       onSubmitEditing={handleSubmitEditing}
-      editable={!isRunning && mode === "input"}
+      editable={!isRunning && mode !== "processing"}
       autoFocus={autoFocus}
       placeholder={placeholder ?? labels.chatInputPlaceholder}
       style={computedStyles.textInput}
@@ -1269,13 +1321,6 @@ const AjoraChatInputComponent = forwardRef<
       getMentionPlainString={getMentionPlainString}
       getMentionValue={getMentionValue}
       maxSuggestions={maxSuggestions}
-    />
-  );
-
-  const audioRecorderElement = customAudioRecorder ?? (
-    <AjoraChatAudioRecorder
-      isRunning={isRunning}
-      onRecordingComplete={() => {}}
     />
   );
 
@@ -1449,6 +1494,7 @@ const AjoraChatInputComponent = forwardRef<
       <AttachmentPreview
         attachments={uploader.attachments}
         onRemove={handleRemoveAttachment}
+        onRetry={uploader.retry}
         colors={colors}
         testID={`${testID}-attachment-preview`}
       />
@@ -1464,7 +1510,7 @@ const AjoraChatInputComponent = forwardRef<
       sendButton: sendButtonElement,
       stopButton: stopButtonElement,
       startTranscribeButton: micButtonElement,
-      audioRecorder: audioRecorderElement,
+      audioRecorder,
       agentSelector: agentSelectorElement,
       addButton: addButtonElement,
       settingsButton: settingsButtonElement,
@@ -1500,6 +1546,7 @@ const AjoraChatInputComponent = forwardRef<
             <AttachmentPreview
               attachments={uploader.attachments}
               onRemove={handleRemoveAttachment}
+              onRetry={uploader.retry}
               colors={colors}
               testID={`${testID}-attachment-preview`}
             />
@@ -1507,7 +1554,9 @@ const AjoraChatInputComponent = forwardRef<
 
           {/* Top Row: Text Input */}
           <View style={styles.inputRow}>
-            {mode === "transcribe" ? audioRecorderElement : textInputElement}
+            {mode === "transcribe" && audioRecorder
+              ? audioRecorder
+              : textInputElement}
           </View>
 
           {/* Bottom Row: Toolbar */}
@@ -1571,7 +1620,6 @@ type AjoraChatInputType = typeof AjoraChatInputComponent & {
   TextInput: typeof AjoraChatTextInput;
   IconButton: typeof AjoraChatIconButton;
   AgentSelector: typeof AgentSelector;
-  AudioRecorder: typeof AjoraChatAudioRecorder;
   AttachmentPreview: typeof AttachmentPreview;
 };
 
@@ -1581,7 +1629,6 @@ export const AjoraChatInput = AjoraChatInputComponent as AjoraChatInputType;
 AjoraChatInput.TextInput = AjoraChatTextInput;
 AjoraChatInput.IconButton = AjoraChatIconButton;
 AjoraChatInput.AgentSelector = AgentSelector;
-AjoraChatInput.AudioRecorder = AjoraChatAudioRecorder;
 AjoraChatInput.AttachmentPreview = AttachmentPreview;
 
 // ============================================================================

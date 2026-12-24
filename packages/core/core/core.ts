@@ -64,6 +64,15 @@ export interface AjoraCoreConfig {
   tools?: FrontendTool<any>[];
   /** Suggestions config for the core. */
   suggestionsConfig?: SuggestionsConfig[];
+  /**
+   * How many times in a row an agent may be run again automatically, with the
+   * results of its frontend tools, after one run started by the app. When the
+   * limit is reached the run ends normally and `onError` reports
+   * `FOLLOW_UP_LIMIT_REACHED`. `0` turns follow-up runs off, `Infinity` removes
+   * the limit.
+   * @default 25
+   */
+  maxFollowUpRuns?: number;
 }
 
 export type { AjoraCoreAddAgentParams };
@@ -83,6 +92,17 @@ export type {
 
 export interface AjoraCoreStopAgentParams {
   agent: AbstractAgent;
+}
+
+function isSameRecord(
+  a: Record<string, string>,
+  b: Record<string, string>,
+): boolean {
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => key in b && a[key] === b[key])
+  );
 }
 
 export class AjoraCore {
@@ -106,6 +126,7 @@ export class AjoraCore {
     agents__unsafe_dev_only = {},
     tools = [],
     suggestionsConfig = [],
+    maxFollowUpRuns,
   }: AjoraCoreConfig) {
     this._headers = headers;
     this._properties = properties;
@@ -125,7 +146,7 @@ export class AjoraCore {
 
     // Initialize each subsystem
     this.agentRegistry.initialize(agents__unsafe_dev_only);
-    this.runHandler.initialize(tools);
+    this.runHandler.initialize(tools, maxFollowUpRuns);
     this.suggestionEngine.initialize(suggestionsConfig);
     this.stateManager.initialize();
 
@@ -233,6 +254,25 @@ export class AjoraCore {
     return this.agentRegistry.runtimeConnectionStatus;
   }
 
+  /**
+   * Connect to the runtime now instead of waiting for the next automatic retry,
+   * e.g. from a "Try again" button. Does nothing without a runtime URL, while
+   * connecting or when connected. Never throws: watch the connection status for
+   * the outcome.
+   */
+  async retryRuntimeConnection(): Promise<void> {
+    await this.agentRegistry.retryConnection();
+  }
+
+  /**
+   * Stop background work (the automatic connection retries) when this core is
+   * no longer used. Setting the runtime URL again resumes it, so this is safe
+   * as a React effect cleanup.
+   */
+  dispose(): void {
+    this.agentRegistry.dispose();
+  }
+
   get models(): Readonly<RuntimeModelInfo[]> {
     return this.agentRegistry.models;
   }
@@ -245,7 +285,11 @@ export class AjoraCore {
    * Configuration updates
    */
   setHeaders(headers: Record<string, string>): void {
+    const haveChanged = !isSameRecord(this._headers, headers);
     this._headers = headers;
+    if (haveChanged) {
+      this.agentRegistry.handleHeadersChanged();
+    }
     this.agentRegistry.applyHeadersToAgents(
       this.agentRegistry.agents as Record<string, AbstractAgent>,
     );
@@ -368,7 +412,13 @@ export class AjoraCore {
     return this.runHandler.connectAgent(params);
   }
 
+  /**
+   * Stop an agent: its stream, the frontend tools it is executing and any
+   * follow-up run. Tool calls left without a result get an error result, so the
+   * conversation can continue.
+   */
   async stopAgent(params: AjoraCoreStopAgentParams): Promise<boolean> {
+    this.runHandler.stopRuns(params.agent);
     const result = await (params.agent.abortRun() as
       | Promise<boolean>
       | void);

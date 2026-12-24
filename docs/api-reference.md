@@ -30,6 +30,7 @@ Root provider for runtime connection and shared agent state.
 | `humanInTheLoop`          | `ReactHumanInTheLoop[]`               | —                | Stable static interactive-tool registry                   |
 | `uploadAttachment`        | `UploadAttachmentFn`                  | —                | Enables attachments and uploads local files               |
 | `attachmentLimits`        | `AttachmentLimits`                    | package defaults | Validates count, size, and MIME types                     |
+| `maxFollowUpRuns`         | `number`                              | `25`             | Automatic runs in a row with frontend tool results        |
 | `preferences`             | `Partial<AjoraRuntimePreferences>`    | package defaults | Client preferences such as haptics                        |
 
 Attachment defaults allow 10 files, 25 MiB per file, and JPEG, PNG, WebP,
@@ -88,7 +89,7 @@ Pass a component, partial default props, or a supported class string:
 | Slot                   | Replaces                          |
 | ---------------------- | --------------------------------- |
 | `input`                | Composer                          |
-| `messageView`          | Individual message row            |
+| `messageView`          | Message parts; partial props only |
 | `scrollView`           | Message list scroller             |
 | `suggestionView`       | Suggestion container              |
 | `thinkingIndicator`    | Active thinking indicator         |
@@ -140,7 +141,7 @@ The package exports lower-level components for composition:
 
 - `AjoraChatView`, `AjoraChatScrollView`,
   `AjoraChatScrollToBottomButton`
-- `AjoraChatInput`, `AjoraChatAudioRecorder`
+- `AjoraChatInput`
 - `AjoraChatMessageView`, `AjoraChatUserMessage`,
   `AjoraChatAssistantMessage`
 - `AjoraChatSuggestionView`, `AjoraChatSuggestionPill`,
@@ -162,35 +163,40 @@ the high-level shells.
 
 Common props:
 
-| Prop                 | Type                            | Description                   |
-| -------------------- | ------------------------------- | ----------------------------- |
-| `value`              | `string`                        | Controlled text value         |
-| `onChange`           | `(value: string) => void`       | Text change callback          |
-| `onSubmitMessage`    | `(value, attachments?) => void` | Submit a turn                 |
-| `onStop`             | `() => void`                    | Stop the active run           |
-| `isRunning`          | `boolean`                       | Show processing/stop behavior |
-| `mode`               | `"input" \| "processing"`       | Composer mode                 |
-| `placeholder`        | `string`                        | Input placeholder             |
-| `maxLines`           | `number`                        | Maximum expanded lines        |
-| `autoFocus`          | `boolean`                       | Focus on mount                |
-| `darkMode`           | `boolean`                       | Input-specific dark mode      |
-| `showAgentSelector`  | `boolean`                       | Show agent picker affordance  |
-| `agents`             | `AgentOption[]`                 | Agent picker options          |
-| `selectedAgentId`    | `string`                        | Selected agent                |
-| `onAgentSelect`      | `(agent: AgentOption) => void`  | Agent selection               |
-| `models`             | `ModelOption[]`                 | Model picker options          |
-| `selectedModelId`    | `string`                        | Selected model                |
-| `onModelSelect`      | `(model: ModelOption) => void`  | Model selection               |
-| `mentionSuggestions` | `MentionSuggestion[]`           | Mention candidates            |
-| `onMentionSelect`    | `(suggestion) => void`          | Mention selection             |
-| `showAddButton`      | `boolean`                       | Show add affordance           |
-| `onAddPress`         | `() => void`                    | Add button callback           |
-| `showSettingsButton` | `boolean`                       | Show settings affordance      |
-| `onSettingsPress`    | `() => void`                    | Settings callback             |
-| `style`              | `StyleProp<ViewStyle>`          | Root style                    |
+| Prop                 | Type                                      | Description                   |
+| -------------------- | ----------------------------------------- | ----------------------------- |
+| `value`              | `string`                                  | Controlled text value         |
+| `onChange`           | `(value: string) => void`                 | Text change callback          |
+| `onSubmitMessage`    | `(value, attachments?, restore?) => void` | Submit a turn                 |
+| `onStop`             | `() => void`                              | Stop the active run           |
+| `isRunning`          | `boolean`                                 | Show processing/stop behavior |
+| `mode`               | `"input" \| "processing"`                 | Composer mode                 |
+| `placeholder`        | `string`                                  | Input placeholder             |
+| `maxLines`           | `number`                                  | Maximum expanded lines        |
+| `autoFocus`          | `boolean`                                 | Focus on mount                |
+| `darkMode`           | `boolean`                                 | Input-specific dark mode      |
+| `showAgentSelector`  | `boolean`                                 | Show agent picker affordance  |
+| `agents`             | `AgentOption[]`                           | Agent picker options          |
+| `selectedAgentId`    | `string`                                  | Selected agent                |
+| `onAgentSelect`      | `(agent: AgentOption) => void`            | Agent selection               |
+| `models`             | `ModelOption[]`                           | Model picker options          |
+| `selectedModelId`    | `string`                                  | Selected model                |
+| `onModelSelect`      | `(model: ModelOption) => void`            | Model selection               |
+| `mentionSuggestions` | `MentionSuggestion[]`                     | Mention candidates            |
+| `onMentionSelect`    | `(suggestion) => void`                    | Mention selection             |
+| `showAddButton`      | `boolean`                                 | Show add affordance           |
+| `onAddPress`         | `() => void`                              | Add button callback           |
+| `showSettingsButton` | `boolean`                                 | Show settings affordance      |
+| `onSettingsPress`    | `() => void`                              | Settings callback             |
+| `style`              | `StyleProp<ViewStyle>`                    | Root style                    |
 
 Subcomponent slots include `textInput`, `sendButton`, `stopButton`,
-`startTranscribeButton`, `audioRecorder`, and `children`.
+`startTranscribeButton`, `audioRecorder`, and `children`. Ajora ships no voice
+recorder: `audioRecorder` is your own element, shown instead of the text input
+while `mode` is `"transcribe"`.
+
+`onSubmitMessage` also receives `restore`, which puts the message back into the
+composer. See [Errors](chat-ui.md#errors).
 
 ## Hooks
 
@@ -254,7 +260,7 @@ useHumanInTheLoop<T extends Record<string, unknown>>(
 
 Same registration fields as a frontend tool, except `handler` is managed by
 Ajora and `render` is required. The interactive renderer receives `respond`
-while the tool is executing.
+while the tool is executing, and the `toolCallId` it belongs to.
 
 ### `useSuggestions`
 
@@ -373,6 +379,7 @@ useAttachmentUploader({
   remove: (id: string) => void;
   retry: (id: string) => void;
   clear: () => void;
+  restore: (files: FileAttachment[]) => void;
   allSettled: boolean;
   isUploading: boolean;
   hasErrors: boolean;

@@ -33,7 +33,8 @@ describe("AjoraCore Tool Minimal", () => {
           name: toolName,
           arguments: '{"input":"test"}',
         }),
-      })
+      }),
+      { signal: expect.any(AbortSignal) }
     );
     expect(agent.messages.some((m) => m.role === "tool")).toBe(true);
   });

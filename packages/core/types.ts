@@ -17,13 +17,33 @@ export enum ToolCallStatus {
 
 export type AjoraRuntimeTransport = "rest" | "single";
 
+/** Extra information passed to a frontend tool handler. */
+export type FrontendToolContext = {
+  /**
+   * Aborts when the run that called the tool is stopped. The run does not wait
+   * for the handler after that, and whatever the handler returns is discarded,
+   * so use it to cancel work that is still in progress.
+   */
+  signal: AbortSignal;
+};
+
 export type FrontendTool<
   T extends Record<string, unknown> = Record<string, unknown>,
 > = {
   name: string;
   description?: string;
   parameters?: z.ZodType<T>;
-  handler?: (args: T, toolCall: ToolCall) => Promise<unknown>;
+  /**
+   * Runs the tool. When `parameters` is set, `args` is the output of that
+   * schema, so its defaults, transforms and unknown-key rules apply (a plain
+   * `z.object` drops undeclared keys). Arguments that do not match the schema
+   * never reach the handler: the model gets an error result instead.
+   */
+  handler?: (
+    args: T,
+    toolCall: ToolCall,
+    context: FrontendToolContext,
+  ) => Promise<unknown>;
   followUp?: boolean;
   /**
    * Optional agent ID to constrain this tool to a specific agent.

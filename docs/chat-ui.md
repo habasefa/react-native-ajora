@@ -227,7 +227,7 @@ suggestions, thinking indicator, empty state, loading state, and error UI.
 
 ```tsx
 <AjoraChat
-  messageView={CustomMessageRow}
+  messageView={{ assistantMessage: CustomAssistantMessage }}
   emptyState={WelcomePanel}
   thinkingIndicator={BrandedThinking}
 />
@@ -238,6 +238,12 @@ Slot values may be:
 - a React component with the slot's expected props;
 - a partial props object for the default component;
 - a string passed as `className` for integrations that support it.
+
+`messageView` takes partial props only: `assistantMessage`, `userMessage`,
+`thinkingIndicator`, `errorMessage`, and the text renderers. Each message slot
+accepts a component or partial props, such as
+`{ assistantMessage: { onThumbsUp } }`. To render every row yourself, use
+`chatView`.
 
 Prefer stable component references. Components declared inside render create a
 new type on every render and can reset subtree state.
@@ -294,8 +300,16 @@ its role, label, focus target, and disabled state.
 
 ## Errors
 
-The bundled chat catches run failures, shows a retry affordance, and calls
-`onSendError`. Use that callback for telemetry without replacing the built-in
+The bundled chat catches run failures, shows the error, and calls
+`onSendError`. How the user recovers depends on how far the message got:
+
+- If the run never started, the text and uploaded attachments return to the
+  composer and the message leaves the transcript. Sending again is the retry.
+- If the run had started, or the user has already begun another message, the
+  message stays in the transcript and the error offers "Try again".
+
+A run that the user stops is not a failure: no error is shown and `onSendError`
+is not called. Use the callback for telemetry without replacing the built-in
 recovery flow:
 
 ```tsx

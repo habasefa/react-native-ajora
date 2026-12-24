@@ -6,6 +6,27 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+### Added
+
+- `anchorLatestUserMessage` on the `scrollView` slot moves each new question to
+  the top of the list and leaves room below it for the answer.
+- `onScroll`, `onScrollBeginDrag` and `onScrollEndDrag` on the `scrollView` slot
+  report scrolling without replacing the list's own handling.
+
+### Changed
+
+- `isStreaming` passed to a custom `scrollView` is now true for the whole run,
+  not only after the first text of the answer.
+
+### Fixed
+
+- The list keeps up with long answers, and shows their last lines when they end
+  or are stopped.
+- A failed run's error message scrolls into view instead of staying behind the
+  composer.
+- Only a drag stops the list from following an answer. Corrections made by the
+  list itself no longer do.
+
 ## [0.1.11] - 2026-12-24
 
 ### Added

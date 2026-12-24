@@ -21,8 +21,10 @@ const stripRnProps = ({
 }: Record<string, unknown>) => rest;
 
 const flashListRef = {
-  scrollToEnd: vi.fn(),
   scrollToOffset: vi.fn(),
+  scrollToIndex: vi.fn(async () => {}),
+  getLayout: (index: number) => ({ y: index * 200, height: 200 }),
+  getFirstItemOffset: () => 0,
 };
 
 let latestFlashListProps: any = null;
@@ -149,118 +151,107 @@ const scrollEvent = (offsetY: number, contentHeight = 1000, viewHeight = 500) =>
 describe("AjoraChatScrollView auto-scroll", () => {
   let renderer: ReturnType<typeof TestRenderer.create> | null = null;
 
+  const render = (props: Record<string, unknown>) =>
+    act(() => {
+      const element = <AjoraChatScrollView {...(props as any)} />;
+      if (renderer) renderer.update(element);
+      else renderer = TestRenderer.create(element);
+    });
+  const grow = (height: number) =>
+    act(() => {
+      latestFlashListProps.onContentSizeChange(390, height);
+      vi.advanceTimersByTime(17);
+    });
+  const openAtBottom = () => {
+    act(() => {
+      latestFlashListProps.onLayout({
+        nativeEvent: { layout: { height: 500 } },
+      });
+      latestFlashListProps.onScroll(scrollEvent(500));
+      vi.advanceTimersByTime(17);
+    });
+    flashListRef.scrollToOffset.mockClear();
+  };
+
   beforeEach(() => {
     vi.useFakeTimers();
-    flashListRef.scrollToEnd.mockClear();
     flashListRef.scrollToOffset.mockClear();
     latestFlashListProps = null;
-    global.requestAnimationFrame = ((cb: (time: number) => void) => {
-      cb(0);
-      return 0;
-    }) as any;
+    vi.stubGlobal("requestAnimationFrame", (cb: (time: number) => void) =>
+      setTimeout(() => cb(0), 16),
+    );
+    vi.stubGlobal("cancelAnimationFrame", (id: any) => clearTimeout(id));
   });
 
   afterEach(() => {
-    if (renderer) {
-      act(() => {
-        renderer?.unmount();
-      });
-    }
+    act(() => renderer?.unmount());
     renderer = null;
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
   it("keeps following streaming output while the user remains at bottom", () => {
-    act(() => {
-      renderer = TestRenderer.create(
-        <AjoraChatScrollView
-          isStreaming
-          messages={[message("a1", "assistant", "hello")]}
-        />,
-      );
+    render({ isStreaming: true, messages: [message("a1", "assistant", "hi")] });
+    openAtBottom();
+    grow(1200);
+    expect(flashListRef.scrollToOffset).toHaveBeenCalledWith({
+      offset: 700,
+      animated: false,
     });
-
-    act(() => {
-      latestFlashListProps.onLayout({ nativeEvent: { layout: { height: 500 } } });
-      latestFlashListProps.onScroll(scrollEvent(500));
-      vi.advanceTimersByTime(150);
-      flashListRef.scrollToEnd.mockClear();
-    });
-
-    act(() => {
-      renderer!.update(
-        <AjoraChatScrollView
-          isStreaming
-          messages={[message("a1", "assistant", "hello world")]}
-        />,
-      );
-    });
-
-    act(() => {
-      vi.advanceTimersByTime(50);
-    });
-
-    expect(flashListRef.scrollToEnd).toHaveBeenCalledWith({ animated: true });
   });
 
   it("does not snap back when the user scrolls up during a stream", () => {
+    render({ isStreaming: true, messages: [message("a1", "assistant", "hi")] });
+    openAtBottom();
     act(() => {
-      renderer = TestRenderer.create(
-        <AjoraChatScrollView
-          isStreaming
-          messages={[message("a1", "assistant", "hello")]}
-        />,
-      );
-    });
-
-    act(() => {
-      latestFlashListProps.onLayout({ nativeEvent: { layout: { height: 500 } } });
-      latestFlashListProps.onScroll(scrollEvent(500));
-      vi.advanceTimersByTime(150);
-      flashListRef.scrollToEnd.mockClear();
-    });
-
-    act(() => {
-      renderer!.update(
-        <AjoraChatScrollView
-          isStreaming
-          messages={[message("a1", "assistant", "hello world")]}
-        />,
-      );
-    });
-
-    act(() => {
+      latestFlashListProps.onScrollBeginDrag({});
       latestFlashListProps.onScroll(scrollEvent(480));
-      vi.advanceTimersByTime(50);
+      latestFlashListProps.onScrollEndDrag({});
     });
+    grow(1200);
+    grow(1400);
+    expect(flashListRef.scrollToOffset).not.toHaveBeenCalled();
+  });
 
-    expect(flashListRef.scrollToEnd).not.toHaveBeenCalled();
-
+  it("passes scroll events on without giving up its own handling", () => {
+    const onScroll = vi.fn();
+    const onScrollBeginDrag = vi.fn();
+    const onScrollEndDrag = vi.fn();
+    render({
+      messages: [message("a1", "assistant", "hi")],
+      onScroll,
+      onScrollBeginDrag,
+      onScrollEndDrag,
+    });
+    openAtBottom();
     act(() => {
-      vi.advanceTimersByTime(150);
-      flashListRef.scrollToEnd.mockClear();
-      renderer!.update(
-        <AjoraChatScrollView
-          isStreaming
-          messages={[message("a1", "assistant", "hello world again")]}
-        />,
-      );
-      vi.advanceTimersByTime(50);
+      latestFlashListProps.onScrollBeginDrag("begin");
+      latestFlashListProps.onScroll(scrollEvent(100));
+      latestFlashListProps.onScrollEndDrag("end");
     });
-
-    expect(flashListRef.scrollToEnd).not.toHaveBeenCalled();
+    grow(1200);
+    expect(onScroll).toHaveBeenCalledTimes(2);
+    expect(onScrollBeginDrag).toHaveBeenCalledWith("begin");
+    expect(onScrollEndDrag).toHaveBeenCalledWith("end");
+    expect(flashListRef.scrollToOffset).not.toHaveBeenCalled();
   });
 
   it("leaves FlashList bottom autoscroll disabled so user intent has one owner", () => {
-    act(() => {
-      renderer = TestRenderer.create(
-        <AjoraChatScrollView messages={[message("a1", "assistant", "hello")]} />,
-      );
-    });
-
+    render({ messages: [message("a1", "assistant", "hello")] });
     expect(
       latestFlashListProps.maintainVisibleContentPosition
         .autoscrollToBottomThreshold,
     ).toBeUndefined();
+  });
+
+  it("does not bottom-align the list while it reserves room itself", () => {
+    const startsFromBottom = () =>
+      latestFlashListProps.maintainVisibleContentPosition
+        .startRenderingFromBottom;
+    const messages = [message("q1", "user", "hello")];
+    render({ messages, anchorLatestUserMessage: true, isStreaming: true });
+    expect(startsFromBottom()).toBe(false);
+    render({ messages, anchorLatestUserMessage: true, isStreaming: false });
+    expect(startsFromBottom()).toBe(true);
   });
 });

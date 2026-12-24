@@ -32,6 +32,10 @@ import type {
   UploadAttachmentFn,
 } from "../lib/uploader";
 import {
+  AjoraIconFamiliesProvider,
+  type AjoraIconFamilies,
+} from "../lib/icons";
+import {
   AjoraPreferencesProvider,
   DEFAULT_AJORA_PREFERENCES,
   type AjoraRuntimePreferences,
@@ -114,7 +118,15 @@ export interface AjoraProviderProps {
    * unless the consumer opts in. Never forwarded to the runtime.
    */
   preferences?: Partial<AjoraRuntimePreferences>;
+  /**
+   * Icon components that suggestions and icon buttons can use by name, for
+   * example `{ MaterialIcons }` for `iconFamily: "MaterialIcons"`. Ionicons is
+   * built in.
+   */
+  iconFamilies?: AjoraIconFamilies;
 }
+
+const EMPTY_ICON_FAMILIES: AjoraIconFamilies = {};
 
 // Stable defaults — inline `= {}` creates a new object every render, which
 // destabilises useEffect/useMemo dependency arrays and causes infinite
@@ -164,6 +176,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   attachmentLimits,
   maxFollowUpRuns,
   preferences,
+  iconFamilies = EMPTY_ICON_FAMILIES,
 }) => {
   const renderToolCallsList = useStableArrayProp<ReactToolCallRenderer<any>>(
     renderToolCalls,
@@ -413,7 +426,9 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   return (
     <AjoraContext.Provider value={contextValue}>
       <AjoraPreferencesProvider value={resolvedPreferences}>
-        {children}
+        <AjoraIconFamiliesProvider value={iconFamilies}>
+          {children}
+        </AjoraIconFamiliesProvider>
       </AjoraPreferencesProvider>
     </AjoraContext.Provider>
   );

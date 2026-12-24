@@ -23,6 +23,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 - Text renderers receive `streaming`. Their type is `AjoraTextRenderer`.
 - `uploadAttachment` can return a new `mimeType` and `displayName` for files that
   the upload converted.
+- `iconFamilies` on `AjoraProvider` makes icon families available to suggestions
+  by name.
 - `toRunError()` turns a `RUN_ERROR` event into an `Error` with the event's code.
 
 ### Changed
@@ -35,6 +37,17 @@ project follows semantic versioning where practical during the pre-1.0 period.
   calls stay.
 - `react-native-gesture-handler` and `react-native-safe-area-context` are
   declared peer dependencies. The installation guide already listed both.
+- **Breaking:** only Ionicons is built in. Suggestions with another `iconFamily`
+  need that family in `iconFamilies` on `AjoraProvider`; until then they show a
+  default icon. The 13 other icon packages are no longer peer dependencies.
+- **Breaking:** `iconFamily` on `AjoraChatInput.IconButton` takes the same names,
+  instead of `"material"` and `"feather"`.
+- `moti`, `expo-linear-gradient`, `react-native-svg` and
+  `@expo/react-native-action-sheet` are no longer peer dependencies, and
+  `react-dom` no longer has to be installed with them.
+- `AjoraChatView` passes the thinking indicator, the scroll button and the error
+  message to `children`, as its type always said.
+- The license names CopilotKit, from which parts of the code are derived.
 - `expo-linking` is no longer a peer dependency.
 - Light haptic ticks are limited to one every 100 ms, and use a tick that Android
   phones without fine vibration control can play.
@@ -49,6 +62,16 @@ project follows semantic versioning where practical during the pre-1.0 period.
 - Options that never had an effect: `agentTypes`, `selectedAgentType` and
   `onAgentTypeChange` on `AjoraChatInput`, `icons` on `AttachmentSheet` and
   `modelId` on `useSuggestions`.
+- More options that never had an effect. On `AjoraChat`: `onMessageAction`,
+  `onSendSuccess`, `onTypingStart`, `onTypingEnd`, `onScrollToTop`,
+  `onScrollToBottom`, `onAttachmentAdd` and `onAttachmentRemove`. On
+  `AjoraChatView`: `containerStyle`, `messageListStyle`, `inputContainerStyle`,
+  `userBubbleStyle`, `assistantBubbleStyle`, `suggestionContainerStyle`,
+  `scrollContentStyle`, `Message`, `Bubble`, `Avatar`, `EmptyState`,
+  `LoadingState`, `ThinkingIndicator`, `ErrorMessage` and `Suggestion`. On
+  `AjoraChatInput`: `darkMode`. The slots do what these promised; see
+  [Style overrides](docs/chat-ui.md#style-overrides).
+- `colorMode` on `AjoraChatSuggestionShimmer`. Use `colors`.
 
 ### Fixed
 
@@ -75,6 +98,14 @@ project follows semantic versioning where practical during the pre-1.0 period.
   attachments.
 - Bottom sheets in `AjoraPopup` respond to gestures on Android.
 - Mentions in sent messages show as `@Name`, not as the composer's markup.
+- `icons.attachment`, `icons.settings` and `icons.microphone` on the composer
+  have an effect.
+- `getMentionPlainString` and `getMentionValue` have an effect.
+- A component passed as `text` to `AjoraChatLoadingState` renders.
+- A `contentContainerStyle` on the `scrollView` slot keeps the space below the last
+  message, and an error no longer touches the suggestions under it.
+- Text sits in the middle of a user's bubble, not low.
+- Screen readers announce "Try again" as a button, without its icon.
 - The mention list scrolls when it is long, and responds to touches on Android.
 - Sideways drags on tables, code, and formulas no longer move the sidebar's
   sheet.

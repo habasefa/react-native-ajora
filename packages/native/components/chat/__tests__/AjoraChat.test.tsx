@@ -28,8 +28,6 @@ vi.mock("react-native-gesture-handler", async () => (await import("./native-mock
 vi.mock("react-native-safe-area-context", async () => (await import("./native-mocks")).safeArea);
 vi.mock("react-native-controlled-mentions", async () => (await import("./native-mocks")).mentions);
 vi.mock("@react-native-vector-icons/ionicons/static", async () => (await import("./native-mocks")).icon);
-vi.mock("@react-native-vector-icons/material-icons/static", async () => (await import("./native-mocks")).icon);
-vi.mock("@react-native-vector-icons/feather/static", async () => (await import("./native-mocks")).icon);
 vi.mock("react-native-lightbox-v2", () => ({ default: ({ children }: any) => children }));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("../AjoraChatEmptyState", () => ({
@@ -957,5 +955,27 @@ describe("chat options", () => {
 
     expect(screen.getByLabelText("Gallery")).toBeTruthy();
     expect(screen.queryByLabelText("Files")).toBeNull();
+  });
+
+  it("draws replaced icons in the composer's own buttons", async () => {
+    await renderChat(
+      <App
+        provider={{ uploadAttachment: vi.fn() }}
+        inputProps={{
+          agents: [{ id: "default", name: "Default" }] as any,
+          icons: {
+            attachment: <b>clip</b>,
+            settings: ({ size }) => <b>{`gear ${size}`}</b>,
+            send: ({ size }) => <b>{`plane ${size}`}</b>,
+          },
+        }}
+      />,
+    );
+
+    const button = (label: string) =>
+      (screen.getByLabelText(label) as any).textContent;
+    expect(button("Add attachment")).toBe("clip");
+    expect(button("Settings")).toBe("gear 22");
+    expect(button("Send message")).toBe("plane 20");
   });
 });

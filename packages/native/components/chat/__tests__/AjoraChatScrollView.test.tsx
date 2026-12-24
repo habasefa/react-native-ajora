@@ -134,7 +134,7 @@ vi.mock("../AjoraChatErrorMessage", () => ({
   default: () => null,
 }));
 
-import { AjoraChatScrollView } from "../AjoraChatView";
+import { AjoraChatScrollView } from "../AjoraChatScrollView";
 
 const message = (id: string, role: "user" | "assistant", content: string) =>
   ({ id, role, content }) as any;

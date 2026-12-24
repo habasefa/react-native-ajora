@@ -11,26 +11,17 @@ import {
 import Ionicons, {
   type IoniconsIconName,
 } from "@react-native-vector-icons/ionicons/static";
-import MaterialIcons from "@react-native-vector-icons/material-icons/static";
-import MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons/static";
-import FontAwesome from "@react-native-vector-icons/fontawesome/static";
-import FontAwesome5 from "@react-native-vector-icons/fontawesome5/static";
-import FontAwesome6 from "@react-native-vector-icons/fontawesome6/static";
-import Feather from "@react-native-vector-icons/feather/static";
-import AntDesign from "@react-native-vector-icons/ant-design/static";
-import Entypo from "@react-native-vector-icons/entypo/static";
-import EvilIcons from "@react-native-vector-icons/evil-icons/static";
-import Foundation from "@react-native-vector-icons/foundation/static";
-import Octicons from "@react-native-vector-icons/octicons/static";
-import SimpleLineIcons from "@react-native-vector-icons/simple-line-icons/static";
-import Zocial from "@react-native-vector-icons/zocial/static";
 import { renderSlot, WithSlots } from "../../lib/slots";
 import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,
 } from "../../providers/AjoraChatConfigurationProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
-import { Suggestion } from "../../../core";
+import type { IconFamily, IconName, Suggestion } from "../../../core";
+import { AjoraIcon } from "../../lib/icons";
+
+/** Default icon used when no icon is specified */
+const DEFAULT_SUGGESTION_ICON = "sparkles-outline";
 
 // ============================================================================
 // Types
@@ -65,68 +56,6 @@ export interface AjoraChatEmptyStateColors {
 }
 
 // ============================================================================
-// Icon Types & Components
-// ============================================================================
-
-/**
- * Supported icon families from the scoped React Native Vector Icons packages.
- */
-type IconFamily =
-  | "Ionicons"
-  | "MaterialIcons"
-  | "MaterialCommunityIcons"
-  | "FontAwesome"
-  | "FontAwesome5"
-  | "FontAwesome6"
-  | "Feather"
-  | "AntDesign"
-  | "Entypo"
-  | "EvilIcons"
-  | "Foundation"
-  | "Octicons"
-  | "SimpleLineIcons"
-  | "Zocial";
-
-/**
- * Icon component map for rendering different icon families
- */
-const ICON_COMPONENTS: Record<IconFamily, React.ComponentType<any>> = {
-  Ionicons,
-  MaterialIcons,
-  MaterialCommunityIcons,
-  FontAwesome,
-  FontAwesome5,
-  FontAwesome6,
-  Feather,
-  AntDesign,
-  Entypo,
-  EvilIcons,
-  Foundation,
-  Octicons,
-  SimpleLineIcons,
-  Zocial,
-};
-
-/** Default icon family */
-const DEFAULT_ICON_FAMILY: IconFamily = "Ionicons";
-
-/** Default icon used when no icon is specified */
-const DEFAULT_SUGGESTION_ICON = "sparkles-outline";
-
-/**
- * Render an icon from any supported icon family
- */
-function renderIcon(
-  name: string,
-  family: IconFamily = DEFAULT_ICON_FAMILY,
-  size: number = 20,
-  color: string = "#3B82F6",
-): React.ReactNode {
-  const IconComponent = ICON_COMPONENTS[family] || Ionicons;
-  return <IconComponent name={name} size={size} color={color} />;
-}
-
-// ============================================================================
 // Sub-component Types
 // ============================================================================
 
@@ -154,7 +83,7 @@ export interface AjoraChatEmptyStateSuggestionProps {
   textStyle?: StyleProp<TextStyle>;
   colors?: AjoraChatEmptyStateColors;
   /** Override icon name for this suggestion */
-  icon?: string;
+  icon?: IconName;
   /** Override icon family for this suggestion */
   iconFamily?: IconFamily;
   /** Show subtitle/description */
@@ -365,9 +294,6 @@ export namespace AjoraChatEmptyState {
     showDescription = true,
   }) => {
     const resolvedIcon = icon ?? suggestion.icon ?? DEFAULT_SUGGESTION_ICON;
-    const resolvedIconFamily = (iconFamily ??
-      suggestion.iconFamily ??
-      DEFAULT_ICON_FAMILY) as IconFamily;
     const title = suggestion.title || suggestion.message;
     const description = suggestion.title ? suggestion.message : null;
 
@@ -393,12 +319,12 @@ export namespace AjoraChatEmptyState {
             { backgroundColor: colors?.suggestionIconBackground },
           ]}
         >
-          {renderIcon(
-            resolvedIcon,
-            resolvedIconFamily,
-            20,
-            colors?.suggestionIcon,
-          )}
+          <AjoraIcon
+            name={resolvedIcon}
+            family={iconFamily ?? suggestion.iconFamily}
+            size={20}
+            color={colors?.suggestionIcon}
+          />
         </View>
 
         {/* Text content */}

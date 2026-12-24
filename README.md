@@ -51,36 +51,17 @@ versions with Expo's installer:
 
 ```bash
 npx expo install \
-  expo react-dom react-native-reanimated react-native-worklets \
-  react-native-keyboard-controller react-native-svg \
+  expo react-native-reanimated react-native-worklets \
+  react-native-keyboard-controller \
   react-native-gesture-handler react-native-safe-area-context \
-  @gorhom/bottom-sheet @shopify/flash-list moti \
-  expo-clipboard expo-document-picker expo-file-system expo-image-picker \
-  expo-linear-gradient @expo/react-native-action-sheet
+  @gorhom/bottom-sheet @shopify/flash-list \
+  expo-clipboard expo-document-picker expo-file-system expo-image-picker
 ```
 
-`react-dom` is not used on the device. It is a peer dependency of a library
-that Moti uses, and installing the version that matches your React stops npm
-from adding a second copy of React, which would fail with "Invalid hook call".
-
-Install the bundled vector-icon families used by the default components:
+Install the icon family that the components use:
 
 ```bash
-npm install \
-  @react-native-vector-icons/ant-design \
-  @react-native-vector-icons/entypo \
-  @react-native-vector-icons/evil-icons \
-  @react-native-vector-icons/feather \
-  @react-native-vector-icons/fontawesome \
-  @react-native-vector-icons/fontawesome5 \
-  @react-native-vector-icons/fontawesome6 \
-  @react-native-vector-icons/foundation \
-  @react-native-vector-icons/ionicons \
-  @react-native-vector-icons/material-design-icons \
-  @react-native-vector-icons/material-icons \
-  @react-native-vector-icons/octicons \
-  @react-native-vector-icons/simple-line-icons \
-  @react-native-vector-icons/zocial
+npm install @react-native-vector-icons/ionicons
 ```
 
 See the [installation guide](https://github.com/habasefa/react-native-ajora/blob/master/docs/getting-started.md)

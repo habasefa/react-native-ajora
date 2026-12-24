@@ -104,31 +104,8 @@ export type AjoraChatProps = Omit<
 
   /** Called when a message is long pressed */
   onMessageLongPress?: (message: any) => void;
-  /** Called when an action is performed on a message (copy, edit, etc.) */
-  onMessageAction?: (
-    action: "copy" | "edit" | "delete" | "regenerate",
-    message: any,
-  ) => void;
-  /** Called when user starts typing */
-  onTypingStart?: () => void;
-  /** Called when user stops typing (debounced) */
-  onTypingEnd?: () => void;
-  /** Called when user scrolls to the top of the chat */
-  onScrollToTop?: () => void;
-  /** Called when user scrolls to the bottom of the chat */
-  onScrollToBottom?: () => void;
-  /** Called when an attachment is added */
-  onAttachmentAdd?: (attachment: {
-    uri: string;
-    type: string;
-    name?: string;
-  }) => void;
-  /** Called when an attachment is removed */
-  onAttachmentRemove?: (attachmentId: string) => void;
   /** Called when message send fails */
   onSendError?: (error: Error) => void;
-  /** Called when a message is successfully sent */
-  onSendSuccess?: (message: any) => void;
   /** Renderer applied to both user and assistant messages unless a
       side-specific renderer is provided. */
   textRenderer?: AjoraTextRenderer;

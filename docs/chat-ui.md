@@ -121,6 +121,17 @@ const starters: Suggestion[] = [
 <AjoraChat starterSuggestions={starters} />;
 ```
 
+Ionicons is built in. To use another icon family, install its package and give it
+to the provider under the name that you use as `iconFamily`:
+
+```tsx
+import MaterialIcons from "@react-native-vector-icons/material-icons";
+
+<AjoraProvider runtimeUrl={runtimeUrl} iconFamilies={{ MaterialIcons }}>
+  {children}
+</AjoraProvider>;
+```
+
 Dynamic suggestions are configured with a hook mounted under the provider:
 
 ```tsx
@@ -211,6 +222,8 @@ Other options change its shape or replace one part of it:
 - `attachmentOptions` changes the choices in the attachment sheet.
   `attachmentPicker` replaces the sheet; files chosen through its `onSelect` are
   still checked and uploaded by Ajora.
+- `icons` replaces single icons: `send`, `stop`, `attachment`, `model`,
+  `settings`, and `microphone`.
 - `settingsButton` replaces the settings button and its agent picker.
 - `MentionSuggestionsComponent` replaces the list of mention suggestions.
 - `isRunning` shows the stop button for a run that your app started itself.
@@ -288,19 +301,20 @@ stream into the current assistant message.
 
 ## Style overrides
 
-Use the theme for design-system consistency:
+Use the [theme](theming-and-customization.md) for your design system. For a single
+part, pass a `style` to its slot:
 
 ```tsx
 <AjoraChat
-  containerStyle={{ backgroundColor: "#F7F7F5" }}
-  userBubbleStyle={{ borderRadius: 16 }}
-  assistantBubbleStyle={{ borderRadius: 16 }}
+  style={{ backgroundColor: "#F7F7F5" }}
+  scrollView={{ contentContainerStyle: { paddingHorizontal: 8 } }}
+  inputProps={{ style: { paddingHorizontal: 8 } }}
+  messageView={{
+    userMessage: { messageRenderer: { style: { borderRadius: 16 } } },
+    assistantMessage: { markdownRenderer: { style: { paddingHorizontal: 8 } } },
+  }}
 />
 ```
-
-Available direct style props include `containerStyle`, `messageListStyle`,
-`inputContainerStyle`, `userBubbleStyle`, `assistantBubbleStyle`,
-`suggestionContainerStyle`, and `scrollContentStyle`.
 
 ## Scrolling
 

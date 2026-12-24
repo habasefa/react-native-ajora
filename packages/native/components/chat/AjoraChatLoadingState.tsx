@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as React from "react";
 import { useEffect, useRef } from "react";
 import {
@@ -89,14 +88,13 @@ export interface AjoraChatLoadingStateTextProps {
 
 type LoadingStateSlots = {
   dots: typeof AjoraChatLoadingState.Dots;
+  /** A string replaces the loading text itself. */
   text: typeof AjoraChatLoadingState.Text;
 };
 
 type LoadingStateRestProps = {
   /** Type of loading state */
   type?: AjoraChatLoadingStateType;
-  /** Custom loading text */
-  text?: string;
   /** Whether to show the loading text */
   showText?: boolean;
   /** Theme configuration */
@@ -236,7 +234,6 @@ function AnimatedDots({
 
 export function AjoraChatLoadingState({
   type = "connecting",
-  text,
   showText = true,
   theme: customTheme,
   style,
@@ -291,7 +288,8 @@ export function AjoraChatLoadingState({
     }
   };
 
-  const resolvedText = text ?? getDefaultText();
+  const isCustomText = typeof textSlot === "string";
+  const resolvedText = isCustomText ? textSlot : getDefaultText();
 
   // Render slots
   const BoundDots = renderSlot(dots, AjoraChatLoadingState.Dots, {
@@ -301,7 +299,7 @@ export function AjoraChatLoadingState({
 
   const BoundText =
     showText && resolvedText
-      ? renderSlot(textSlot, AjoraChatLoadingState.Text, {
+      ? renderSlot(isCustomText ? undefined : textSlot, AjoraChatLoadingState.Text, {
           children: resolvedText,
           style: { color: theme.textColor },
         })

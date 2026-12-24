@@ -1,333 +1,61 @@
 import React, {
-  useState,
-  useRef,
-  useEffect,
-  useCallback,
-  useMemo,
   forwardRef,
+  useCallback,
+  useEffect,
   useImperativeHandle,
-  } from "react";
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
-  View,
-  TextInput as RNTextInput,
+  AccessibilityInfo,
+  Animated,
+  Keyboard,
+  NativeSyntheticEvent,
   Pressable,
   StyleSheet,
-  StyleProp,
-  ViewStyle,
-  TextStyle,
-  TextInputProps,
-  NativeSyntheticEvent,
-  TextInputSubmitEditingEventData,
-  Platform,
-  Animated,
-  AccessibilityInfo,
   Text,
-  Modal,
-  FlatList,
-  TouchableOpacity,
-  Image,
-  ActivityIndicator,
-  Keyboard,
+  TextInput as RNTextInput,
+  TextInputSubmitEditingEventData,
+  View,
 } from "react-native";
-import Lightbox from "react-native-lightbox-v2";
-import Ionicons, {
-  type IoniconsIconName,
-} from "@react-native-vector-icons/ionicons/static";
-import MaterialIcons, {
-  type MaterialIconsIconName,
-} from "@react-native-vector-icons/material-icons/static";
-import Feather, {
-  type FeatherIconName,
-} from "@react-native-vector-icons/feather/static";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import { useReducedMotion } from "react-native-reanimated";
+import Ionicons from "@react-native-vector-icons/ionicons/static";
 import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,
 } from "../../providers/AjoraChatConfigurationProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
-import {
-  AttachmentSheet,
-  type AttachmentOption,
-  type AttachmentType,
-  AgentPickerSheet,
-  type AgentOption,
-  ModelsSheet,
-  type ModelOption,
-} from "../sheets";
-import {
-  type FileAttachment,
-  handleAttachmentSelection,
-} from "../../lib/fileSystem";
 import { useAjora } from "../../providers/AjoraProvider";
 import { useAttachmentUploader } from "../../hooks/use-attachment-uploader";
+import { handleAttachmentSelection } from "../../lib/fileSystem";
 import {
-  TriggersConfig,
-  useMentions,
-} from "react-native-controlled-mentions";
+  AttachmentSheet,
+  type AttachmentType,
+} from "../sheets/AttachmentSheet";
+import { AgentPickerSheet, type AgentOption } from "../sheets/AgentPickerSheet";
+import { ModelsSheet, type ModelOption } from "../sheets/ModelsSheet";
+import { AgentSelector } from "./input/AgentSelector";
+import { AttachmentPreview } from "./input/AttachmentPreview";
 import {
-  AjoraMentionSuggestions,
-  type AjoraMentionSuggestionsProps,
-  MentionSuggestion,
-} from "./AjoraMentionSuggestions";
+  AjoraChatIconButton,
+  BUTTON_SIZE,
+  ICON_SIZE,
+} from "./input/IconButton";
+import { AjoraChatTextInput, LINE_HEIGHT } from "./input/TextInput";
+import type {
+  AjoraChatInputChildrenArgs,
+  AjoraChatInputColors,
+  AjoraChatInputIcon,
+  AjoraChatInputProps,
+  AjoraChatInputRef,
+} from "./input/types";
 
-// ============================================================================
-// Types & Interfaces
-// ============================================================================
-
-export type AjoraChatInputMode = "input" | "transcribe" | "processing";
-
-/**
- * Attachment preview item
- */
-export type AttachmentPreviewItem = FileAttachment;
-
-/**
- * Agent type option for selection
- */
-export interface AgentTypeOption {
-  id: string;
-  label: string;
-  description?: string;
-  icon?: IoniconsIconName;
-}
-
-/**
- * Theme configuration for AjoraChatInput styling
- */
-export interface AjoraChatInputTheme {
-  /** Main container style */
-  container?: StyleProp<ViewStyle>;
-  /** Inner wrapper for the input area */
-  inputWrapper?: StyleProp<ViewStyle>;
-  /** Text input style */
-  textInput?: StyleProp<TextStyle>;
-  /** Toolbar container (left side buttons) */
-  toolbarContainer?: StyleProp<ViewStyle>;
-  /** Actions container (right side buttons) */
-  actionsContainer?: StyleProp<ViewStyle>;
-  /** Icon button base style */
-  iconButton?: StyleProp<ViewStyle>;
-  /** Agent selector pill style */
-  agentSelector?: StyleProp<ViewStyle>;
-  /** Agent selector text style */
-  agentSelectorText?: StyleProp<TextStyle>;
-  /** Send button style */
-  sendButton?: StyleProp<ViewStyle>;
-  /** Stop button style */
-  stopButton?: StyleProp<ViewStyle>;
-  /** Mic button style */
-  micButton?: StyleProp<ViewStyle>;
-  /** Color scheme */
-  colors?: {
-    background?: string;
-    inputBackground?: string;
-    text?: string;
-    placeholder?: string;
-    primary?: string;
-    secondary?: string;
-    accent?: string;
-    iconDefault?: string;
-    iconActive?: string;
-    border?: string;
-    error?: string;
-  };
-}
-
-// Hardcoded defaults removed in favor of global theme inheritance
-// To customize colors, use the `theme` prop or override global AjoraTheme
-export interface AjoraChatInputProps {
-  /** Current input mode */
-  mode?: AjoraChatInputMode;
-  /** Whether auto-focus is enabled */
-  autoFocus?: boolean;
-  /** Shrink to a single row while the composer is empty and not focused. Has no
-   *  effect with a custom `textInput`. */
-  compactWhenIdle?: boolean;
-  /** `"input"` keeps the disclaimer under the composer. `"list"` shows it after
-   *  the last message, where it scrolls with the conversation. */
-  disclaimerPlacement?: "input" | "list";
-  /**
-   * Callback when message is submitted. The composer clears itself right
-   * away; if the message turns out not to be accepted, call `restore` to put
-   * it back. It returns `false`, and changes nothing, when the user has
-   * already started another message.
-   */
-  onSubmitMessage?: (
-    value: string,
-    attachments?: FileAttachment[],
-    restore?: () => boolean,
-  ) => void;
-  /** Callback to stop the current operation */
-  onStop?: () => void;
-  /** Whether the agent is currently running */
-  isRunning?: boolean;
-  /** Callback when transcription starts */
-  onStartTranscribe?: () => void;
-  /** @deprecated Never called; wire cancel into your own `audioRecorder`. */
-  onCancelTranscribe?: () => void;
-  /** @deprecated Never called; wire finish into your own `audioRecorder`. */
-  onFinishTranscribe?: () => void;
-  /** Controlled value */
-  value?: string;
-  /** Callback when value changes */
-  onChange?: (value: string) => void;
-  /** Custom theme overrides */
-  theme?: AjoraChatInputTheme;
-  /** Maximum number of lines before scrolling */
-  maxLines?: number;
-  /** Placeholder text override */
-  placeholder?: string;
-  /** Test ID for testing */
-  testID?: string;
-  /** Whether to use dark mode */
-  darkMode?: boolean;
-  /** Show agent type selector */
-  showAgentSelector?: boolean;
-  /** List of suggestions for mentions */
-  mentionSuggestions?: MentionSuggestion[];
-  /** Callback when a mention suggestion is selected */
-  onMentionSelect?: (suggestion: MentionSuggestion) => void;
-  /** Callback when the mention keyword changes */
-  onMentionKeywordChange?: (keyword: string | null) => void;
-  /** Show add button */
-  showAddButton?: boolean;
-  /** Callback when add button is pressed */
-  onAddPress?: () => void;
-  /** Show settings button */
-  showSettingsButton?: boolean;
-  /** Callback when settings button is pressed */
-  onSettingsPress?: () => void;
-  /** Replaces the settings button and with it the built-in agent picker. */
-  settingsButton?: React.ReactElement;
-  /** Style for mention text in input */
-  mentionTextStyle?: StyleProp<TextStyle>;
-  /** Whether mentions are loading */
-  mentionLoading?: boolean;
-  /** Custom component to render suggestion item */
-  SuggestionItem?: React.ComponentType<any>;
-  /** Replaces the list of mention suggestions. */
-  MentionSuggestionsComponent?: React.ComponentType<AjoraMentionSuggestionsProps>;
-  /** Function to get string representation of mention for input */
-  getMentionPlainString?: (suggestion: MentionSuggestion) => string;
-  /** Function to get value of mention */
-  getMentionValue?: (suggestion: MentionSuggestion) => string;
-  /** Maximum number of suggestions to display */
-  maxSuggestions?: number;
-  /** Custom text input component */
-  textInput?: React.ReactElement;
-  /** Custom send button component */
-  sendButton?: React.ReactElement;
-  /** Custom stop button component */
-  stopButton?: React.ReactElement;
-  /** Custom start transcribe button component */
-  startTranscribeButton?: React.ReactElement;
-  /** Recorder shown instead of the text input while `mode` is "transcribe" */
-  audioRecorder?: React.ReactElement;
-  /** Render function for custom layout */
-  children?: (props: AjoraChatInputChildrenArgs) => React.ReactNode;
-  /** Container style */
-  style?: StyleProp<ViewStyle>;
-  /** Callback when an attachment type is selected */
-  onAttachmentSelect?: (type: AttachmentType) => void;
-  /** Choices in the built-in attachment sheet. */
-  attachmentOptions?: AttachmentOption[];
-  /** Replaces the attachment sheet. Files chosen through `onSelect` are checked
-   *  and uploaded as usual. */
-  attachmentPicker?: React.ComponentType<AttachmentPickerProps>;
-  /** Callback when an agent is selected from the picker */
-  onAgentSelect?: (agent: AgentOption) => void;
-  /** Currently selected agent ID for the agent picker */
-  selectedAgentId?: string;
-  /** Custom agent options for the agent picker */
-  agents?: AgentOption[];
-  /** Callback when a model is selected */
-  onModelSelect?: (model: ModelOption) => void;
-  /** Currently selected model ID */
-  selectedModelId?: string;
-  /** Custom model options */
-  models?: ModelOption[];
-  /** Called when an attachment is rejected by validation (size/MIME/count). */
-  onAttachmentRejected?: (
-    rejections: Array<{ file: FileAttachment; reason: string }>,
-  ) => void;
-
-  // ========================================================================
-  // Icons Customization
-  // ========================================================================
-
-  /** Custom icons to override default icons */
-  icons?: {
-    /** Custom send icon */
-    send?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-    /** Custom stop icon */
-    stop?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-    /** Custom attachment/add icon */
-    attachment?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-    /** Custom microphone icon */
-    microphone?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-    /** Custom model selector icon */
-    model?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-    /** Custom agent selector icon */
-    agent?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-    /** Custom settings icon */
-    settings?:
-      | React.ReactNode
-      | ((props: { size: number; color: string }) => React.ReactNode);
-  };
-}
-
-export interface AttachmentPickerProps {
-  visible: boolean;
-  /** The add button, to place a menu next to it. */
-  anchorRef: React.RefObject<View | null>;
-  onClose: () => void;
-  onSelect: (type: AttachmentType) => void;
-}
-
-/**
- * Child render function arguments
- */
-export interface AjoraChatInputChildrenArgs {
-  textInput: React.ReactElement;
-  sendButton: React.ReactElement;
-  stopButton: React.ReactElement;
-  startTranscribeButton: React.ReactElement;
-  audioRecorder: React.ReactElement | null;
-  agentSelector: React.ReactElement;
-  addButton: React.ReactElement | null;
-  settingsButton: React.ReactElement;
-  attachmentPreview: React.ReactElement | null;
-  mode: AjoraChatInputMode;
-  isRunning: boolean;
-  value: string;
-  canSend: boolean;
-  canStop: boolean;
-  colors: Required<NonNullable<AjoraChatInputTheme["colors"]>>;
-  attachments: AttachmentPreviewItem[];
-}
-
-/**
- * Ref handle for imperative actions
- */
-export interface AjoraChatInputRef {
-  focus: () => void;
-  blur: () => void;
-  clear: () => void;
-  getValue: () => string;
-}
+export type * from "./input/types";
+export type { AgentSelectorProps } from "./input/AgentSelector";
+export type { AjoraChatIconButtonProps } from "./input/IconButton";
+export type { AjoraChatTextInputProps } from "./input/TextInput";
 
 // ============================================================================
 // Constants
@@ -335,9 +63,6 @@ export interface AjoraChatInputRef {
 
 const INPUT_MIN_HEIGHT = 42;
 const INPUT_MAX_HEIGHT = 120;
-const LINE_HEIGHT = 20;
-const ICON_SIZE = 22;
-const BUTTON_SIZE = 40;
 const INPUT_PADDING_HORIZONTAL = 16;
 const MODEL_NAME_MAX_CHARS = 18;
 
@@ -345,569 +70,6 @@ const truncateModelName = (name: string): string =>
   name.length > MODEL_NAME_MAX_CHARS
     ? `${name.slice(0, MODEL_NAME_MAX_CHARS).trimEnd()}…`
     : name;
-
-// ============================================================================
-// Sub-Component Props Types
-// ============================================================================
-
-export interface AjoraChatTextInputProps extends Omit<TextInputProps, "style"> {
-  style?: StyleProp<TextStyle>;
-  testID?: string;
-  colors?: AjoraChatInputTheme["colors"];
-  mentionSuggestions?: MentionSuggestion[];
-  onMentionSelect?: (suggestion: MentionSuggestion) => void;
-  onMentionKeywordChange?: (keyword: string | null) => void;
-  mentionTextStyle?: StyleProp<TextStyle>;
-  mentionLoading?: boolean;
-  SuggestionItem?: React.ComponentType<any>;
-  /** Replaces the list of mention suggestions. */
-  MentionSuggestionsComponent?: React.ComponentType<AjoraMentionSuggestionsProps>;
-  getMentionPlainString?: (suggestion: MentionSuggestion) => string;
-  getMentionValue?: (suggestion: MentionSuggestion) => string;
-  maxSuggestions?: number;
-}
-
-export interface AjoraChatIconButtonProps {
-  onPress?: () => void;
-  disabled?: boolean;
-  icon: IoniconsIconName;
-  iconFamily?: "ionicons" | "material" | "feather";
-  size?: number;
-  color?: string;
-  activeColor?: string;
-  isActive?: boolean;
-  style?: StyleProp<ViewStyle>;
-  testID?: string;
-  accessibilityLabel?: string;
-}
-
-export interface AgentSelectorProps {
-  options: AgentTypeOption[];
-  selectedId?: string;
-  onSelect: (option: AgentTypeOption) => void;
-  colors: Required<NonNullable<AjoraChatInputTheme["colors"]>>;
-  style?: StyleProp<ViewStyle>;
-  testID?: string;
-}
-
-// ============================================================================
-// Sub-Components
-// ============================================================================
-
-/**
- * TextInput sub-component
- */
-const AjoraChatTextInput = forwardRef<RNTextInput, AjoraChatTextInputProps>(
-  function AjoraChatTextInput(
-    {
-      style,
-      placeholder = "Ask Ajora...",
-      testID,
-      colors,
-      mentionSuggestions,
-      onMentionSelect,
-      onMentionKeywordChange,
-      value,
-      onChangeText,
-      getMentionPlainString,
-      getMentionValue,
-      MentionSuggestionsComponent = AjoraMentionSuggestions,
-      ...props
-    },
-    ref,
-  ) {
-    const triggersConfig: TriggersConfig<"mention"> = {
-      mention: {
-        trigger: "@",
-        textStyle: props.mentionTextStyle || {
-          fontWeight: "bold",
-          color: colors?.primary || "blue",
-        },
-      },
-    };
-
-    const { textInputProps, triggers } = useMentions({
-      value: value ?? "",
-      onChange: onChangeText || (() => {}),
-      triggersConfig,
-    });
-
-    useEffect(() => {
-      onMentionKeywordChange?.(triggers.mention?.keyword ?? null);
-    }, [triggers.mention?.keyword, onMentionKeywordChange]);
-
-    return (
-      <>
-        <MentionSuggestionsComponent
-          {...triggers.mention}
-          suggestions={mentionSuggestions}
-          onSelect={(suggestion) => {
-            if (getMentionPlainString) {
-              getMentionPlainString(suggestion);
-            }
-            if (getMentionValue) {
-              getMentionValue(suggestion);
-            }
-
-            if (triggers.mention.onSelect) {
-              triggers.mention.onSelect(suggestion);
-            }
-            onMentionSelect?.(suggestion);
-          }}
-          loading={props.mentionLoading}
-          SuggestionItem={props.SuggestionItem}
-          maxSuggestions={props.maxSuggestions}
-        />
-
-        <RNTextInput
-          ref={ref}
-          style={[styles.textInput, { color: colors?.text }, style]}
-          placeholder={placeholder}
-          placeholderTextColor={colors?.placeholder}
-          multiline
-          textAlignVertical="top"
-          autoCorrect
-          autoCapitalize="sentences"
-          keyboardType="default"
-          scrollEnabled
-          testID={testID}
-          accessibilityLabel={placeholder}
-          accessibilityHint="Enter your message here"
-          {...props}
-          {...textInputProps}
-        />
-      </>
-    );
-  },
-);
-
-AjoraChatTextInput.displayName = "AjoraChatInput.TextInput";
-
-/**
- * Icon Button sub-component
- */
-const AjoraChatIconButton: React.FC<AjoraChatIconButtonProps> = ({
-  onPress,
-  disabled = false,
-  icon,
-  iconFamily = "ionicons",
-  size = ICON_SIZE,
-  color,
-  activeColor,
-  isActive = false,
-  style,
-  testID,
-  accessibilityLabel,
-}) => {
-  const iconColor = isActive ? (activeColor ?? color) : color;
-
-  const renderIcon = () => {
-    switch (iconFamily) {
-      case "material":
-        return (
-          <MaterialIcons
-            name={icon as MaterialIconsIconName}
-            size={size}
-            color={iconColor}
-          />
-        );
-      case "feather":
-        return (
-          <Feather
-            name={icon as FeatherIconName}
-            size={size}
-            color={iconColor}
-          />
-        );
-      default:
-        return <Ionicons name={icon} size={size} color={iconColor} />;
-    }
-  };
-
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [
-        styles.iconButton,
-        style,
-        pressed && !disabled && styles.buttonPressed,
-        disabled && styles.buttonDisabled,
-      ]}
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-    >
-      {renderIcon()}
-    </Pressable>
-  );
-};
-
-AjoraChatIconButton.displayName = "AjoraChatInput.IconButton";
-
-/**
- * Agent Type Selector sub-component
- */
-const AgentSelector: React.FC<AgentSelectorProps> = ({
-  options,
-  selectedId,
-  onSelect,
-  colors,
-  style,
-  testID,
-}) => {
-  const [modalVisible, setModalVisible] = useState(false);
-  const selectedOption =
-    options.find((opt) => opt.id === selectedId) ?? options[0];
-
-  const handleSelect = (option: AgentTypeOption) => {
-    onSelect(option);
-    setModalVisible(false);
-  };
-
-  return (
-    <>
-      <Pressable
-        onPress={() => setModalVisible(true)}
-        style={({ pressed }) => [
-          styles.agentSelector,
-          { borderColor: colors.border },
-          style,
-          pressed && styles.buttonPressed,
-        ]}
-        testID={testID}
-        accessibilityRole="button"
-        accessibilityLabel={`Agent type: ${selectedOption?.label}`}
-        accessibilityHint="Tap to change agent type"
-      >
-        {selectedOption?.icon && (
-          <Ionicons
-            name={selectedOption.icon}
-            size={14}
-            color={colors.iconActive}
-            style={styles.agentSelectorIcon}
-          />
-        )}
-        <Text style={[styles.agentSelectorText, { color: colors.text }]}>
-          {selectedOption?.label ?? "Select"}
-        </Text>
-        <Ionicons name="chevron-down" size={14} color={colors.iconDefault} />
-      </Pressable>
-
-      <Modal
-        visible={modalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setModalVisible(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setModalVisible(false)}
-        >
-          <View
-            style={[
-              styles.modalContent,
-              { backgroundColor: colors.inputBackground },
-            ]}
-          >
-            <Text style={[styles.modalTitle, { color: colors.text }]}>
-              Select Agent Type
-            </Text>
-            <FlatList
-              data={options}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[
-                    styles.modalOption,
-                    item.id === selectedId && {
-                      backgroundColor: colors.secondary,
-                    },
-                  ]}
-                  onPress={() => handleSelect(item)}
-                >
-                  {item.icon && (
-                    <Ionicons
-                      name={item.icon}
-                      size={20}
-                      color={
-                        item.id === selectedId
-                          ? colors.primary
-                          : colors.iconDefault
-                      }
-                      style={styles.modalOptionIcon}
-                    />
-                  )}
-                  <View style={styles.modalOptionText}>
-                    <Text
-                      style={[
-                        styles.modalOptionLabel,
-                        { color: colors.text },
-                        item.id === selectedId && { color: colors.primary },
-                      ]}
-                    >
-                      {item.label}
-                    </Text>
-                    {item.description && (
-                      <Text
-                        style={[
-                          styles.modalOptionDescription,
-                          { color: colors.placeholder },
-                        ]}
-                      >
-                        {item.description}
-                      </Text>
-                    )}
-                  </View>
-                  {item.id === selectedId && (
-                    <Ionicons
-                      name="checkmark"
-                      size={20}
-                      color={colors.primary}
-                    />
-                  )}
-                </TouchableOpacity>
-              )}
-            />
-          </View>
-        </Pressable>
-      </Modal>
-    </>
-  );
-};
-
-AgentSelector.displayName = "AjoraChatInput.AgentSelector";
-
-// ============================================================================
-// Attachment Preview Sub-Component
-// ============================================================================
-
-interface AttachmentPreviewProps {
-  attachments: AttachmentPreviewItem[];
-  onRemove: (id: string) => void;
-  /** Uploads a failed attachment again. */
-  onRetry?: (id: string) => void;
-  colors: Required<NonNullable<AjoraChatInputTheme["colors"]>>;
-  testID?: string;
-}
-
-const ATTACHMENT_PREVIEW_SIZE = 56;
-
-/**
- * Attachment Preview sub-component - shows image thumbnails with upload spinner
- */
-const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({
-  attachments,
-  onRemove,
-  onRetry,
-  colors,
-  testID,
-}) => {
-  const labels = useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
-
-  if (!attachments || attachments.length === 0) return null;
-
-  return (
-    <View style={attachmentPreviewStyles.container} testID={testID}>
-      {attachments.map((attachment) => (
-        <View key={attachment.id} style={attachmentPreviewStyles.itemWrapper}>
-          {/* Image Thumbnail */}
-          <View
-            style={[
-              attachmentPreviewStyles.thumbnailContainer,
-              { backgroundColor: colors.secondary },
-            ]}
-          >
-            {attachment.type === "image" && attachment.uri ? (
-              // @ts-expect-error - Lightbox types are incomplete
-              <Lightbox
-                renderContent={() => (
-                  <Image
-                    source={{ uri: attachment.uri }}
-                    style={{
-                      width: "100%",
-                      height: "100%",
-                      resizeMode: "contain",
-                    }}
-                  />
-                )}
-                activeProps={{
-                  style: { flex: 1, width: "100%", height: "100%" },
-                }}
-                underlayColor="transparent"
-                style={attachmentPreviewStyles.thumbnail}
-              >
-                <Image
-                  source={{ uri: attachment.uri }}
-                  style={attachmentPreviewStyles.thumbnail}
-                  resizeMode="cover"
-                  accessibilityLabel={
-                    attachment.displayName || "Attached image"
-                  }
-                />
-              </Lightbox>
-            ) : (
-              <View
-                style={[
-                  attachmentPreviewStyles.filePlaceholder,
-                  { backgroundColor: colors.secondary },
-                ]}
-              >
-                <Ionicons
-                  name={
-                    attachment.type === "document"
-                      ? "document-text-outline"
-                      : "document-outline"
-                  }
-                  size={24}
-                  color={colors.iconDefault}
-                />
-              </View>
-            )}
-
-            {/* Upload Spinner Overlay */}
-            {attachment.uploadState === "uploading" && (
-              <View
-                style={[
-                  attachmentPreviewStyles.spinnerOverlay,
-                  { backgroundColor: "rgba(0, 0, 0, 0.5)" },
-                ]}
-              >
-                <ActivityIndicator
-                  size="small"
-                  color={colors.background}
-                  accessibilityLabel="Uploading attachment"
-                />
-                {attachment.uploadProgress !== undefined && (
-                  <Text
-                    style={{
-                      color: colors.background,
-                      fontSize: 10,
-                      marginTop: 4,
-                      fontWeight: "600",
-                    }}
-                  >
-                    {Math.round(attachment.uploadProgress)}%
-                  </Text>
-                )}
-              </View>
-            )}
-
-            {/* Error indicator */}
-            {attachment.uploadState === "error" &&
-              (onRetry && attachment.uploadError?.retryable !== false ? (
-                <Pressable
-                  onPress={() => onRetry(attachment.id)}
-                  style={[
-                    attachmentPreviewStyles.spinnerOverlay,
-                    { backgroundColor: colors.error, opacity: 0.8 },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={labels.attachmentRetryLabel}
-                  accessibilityHint={attachment.uploadError?.message}
-                >
-                  <Ionicons
-                    name="refresh"
-                    size={24}
-                    color={colors.background}
-                  />
-                </Pressable>
-              ) : (
-                <View
-                  style={[
-                    attachmentPreviewStyles.spinnerOverlay,
-                    // Use error color with opacity for error state
-                    { backgroundColor: colors.error, opacity: 0.8 },
-                  ]}
-                >
-                  <Ionicons
-                    name="alert-circle"
-                    size={20}
-                    color={colors.background}
-                  />
-                </View>
-              ))}
-          </View>
-
-          {/* Remove Button */}
-          <Pressable
-            onPress={() => onRemove(attachment.id)}
-            style={({ pressed }) => [
-              attachmentPreviewStyles.removeButton,
-              { backgroundColor: colors.inputBackground },
-              pressed && { opacity: 0.7, transform: [{ scale: 0.9 }] },
-            ]}
-            accessibilityLabel="Remove attachment"
-            accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close" size={14} color={colors.text} />
-          </Pressable>
-        </View>
-      ))}
-    </View>
-  );
-};
-
-AttachmentPreview.displayName = "AjoraChatInput.AttachmentPreview";
-
-const attachmentPreviewStyles = StyleSheet.create({
-  container: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 8,
-  },
-  itemWrapper: {
-    position: "relative",
-  },
-  thumbnailContainer: {
-    width: ATTACHMENT_PREVIEW_SIZE,
-    height: ATTACHMENT_PREVIEW_SIZE,
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  thumbnail: {
-    width: "100%",
-    height: "100%",
-  },
-  filePlaceholder: {
-    width: "100%",
-    height: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  spinnerOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 12,
-  },
-  removeButton: {
-    position: "absolute",
-    top: -6,
-    right: -6,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(0,0,0,0.1)",
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.2,
-        shadowRadius: 2,
-      },
-      android: {
-        elevation: 3,
-      },
-    }),
-  },
-});
 
 // ============================================================================
 // Main Component
@@ -1004,7 +166,6 @@ const AjoraChatInputComponent = forwardRef<
   // Get global theme from context
   const globalTheme = useAjoraTheme();
 
-  // Colors based on theme - priority: local theme prop > global theme > darkMode default
   // Colors based on theme - priority: local theme prop > global theme > defaults
   const colors = useMemo(() => {
     // Map global theme colors to input color format
@@ -1022,9 +183,7 @@ const AjoraChatInputComponent = forwardRef<
       error: globalTheme.colors.error,
     };
 
-    return { ...defaultColors, ...theme?.colors } as Required<
-      NonNullable<AjoraChatInputTheme["colors"]>
-    >;
+    return { ...defaultColors, ...theme?.colors } as AjoraChatInputColors;
   }, [globalTheme, theme?.colors]);
 
   // ========================================================================
@@ -1324,7 +483,6 @@ const AjoraChatInputComponent = forwardRef<
         theme?.inputWrapper,
       ],
       textInput: [
-        styles.textInput,
         { minHeight: INPUT_MIN_HEIGHT, maxHeight, color: colors.text },
         theme?.textInput,
       ],
@@ -1365,6 +523,13 @@ const AjoraChatInputComponent = forwardRef<
     />
   );
 
+  const customIcon = (
+    icon: AjoraChatInputIcon,
+    size: number,
+    color: string,
+  ): React.ReactNode =>
+    typeof icon === "function" ? icon({ size, color }) : icon;
+
   const addButtonElement = attachmentsEnabled ? (
     <View ref={addButtonRef} collapsable={false}>
       <AjoraChatIconButton
@@ -1374,7 +539,9 @@ const AjoraChatInputComponent = forwardRef<
         activeColor={colors.iconActive}
         testID={`${testID}-add-button`}
         accessibilityLabel="Add attachment"
-      />
+      >
+        {customIcon(icons?.attachment, ICON_SIZE, colors.iconDefault)}
+      </AjoraChatIconButton>
     </View>
   ) : null;
 
@@ -1386,10 +553,12 @@ const AjoraChatInputComponent = forwardRef<
       activeColor={colors.iconActive}
       testID={`${testID}-settings-button`}
       accessibilityLabel="Settings"
-    />
+    >
+      {customIcon(icons?.settings, ICON_SIZE, colors.iconDefault)}
+    </AjoraChatIconButton>
   );
 
-  const agentSelectorElement = icons?.model ? (
+  const agentSelectorElement = (
     <Pressable
       onPress={handleOpenModelsSheet}
       style={({ pressed }) => [
@@ -1402,30 +571,7 @@ const AjoraChatInputComponent = forwardRef<
       accessibilityLabel={`Selected model: ${selectedModel?.name ?? "Select model"}`}
       accessibilityHint="Tap to select AI model"
     >
-      {typeof icons.model === "function"
-        ? icons.model({ size: 14, color: colors.iconActive })
-        : icons.model}
-      <Text
-        style={[styles.agentSelectorText, { color: colors.text }]}
-        numberOfLines={1}
-      >
-        {truncateModelName(selectedModel?.name ?? "Select Model")}
-      </Text>
-      <Ionicons name="chevron-down" size={14} color={colors.iconDefault} />
-    </Pressable>
-  ) : (
-    <Pressable
-      onPress={handleOpenModelsSheet}
-      style={({ pressed }) => [
-        styles.agentSelector,
-        { borderColor: colors.border },
-        pressed && styles.buttonPressed,
-      ]}
-      testID={`${testID}-agent-selector`}
-      accessibilityRole="button"
-      accessibilityLabel={`Selected model: ${selectedModel?.name ?? "Select model"}`}
-      accessibilityHint="Tap to select AI model"
-    >
+      {customIcon(icons?.model, 14, colors.iconActive)}
       <Text
         style={[styles.agentSelectorText, { color: colors.text }]}
         numberOfLines={1}
@@ -1446,91 +592,51 @@ const AjoraChatInputComponent = forwardRef<
       style={[styles.circleButton, { backgroundColor: colors.secondary }]}
       testID={`${testID}-mic-button`}
       accessibilityLabel="Voice input"
-    />
+    >
+      {customIcon(icons?.microphone, ICON_SIZE, colors.iconDefault)}
+    </AjoraChatIconButton>
   );
 
-  const sendButtonElement =
-    customSendButton ??
-    (icons?.send ? (
-      <Pressable
-        onPress={handleSend}
-        disabled={!canSend}
-        style={({ pressed }) => [
-          styles.circleButton,
-          { backgroundColor: canSend ? colors.primary : colors.secondary },
-          pressed && canSend && styles.buttonPressed,
-        ]}
-        testID={`${testID}-send-button`}
-        accessibilityRole="button"
-        accessibilityLabel="Send message"
-        accessibilityState={{ disabled: !canSend }}
-      >
-        {typeof icons.send === "function"
-          ? icons.send({
-              size: 20,
-              color: canSend ? colors.background : colors.iconDefault,
-            })
-          : icons.send}
-      </Pressable>
-    ) : (
-      <Pressable
-        onPress={handleSend}
-        disabled={!canSend}
-        style={({ pressed }) => [
-          styles.circleButton,
-          { backgroundColor: canSend ? colors.primary : colors.secondary },
-          pressed && canSend && styles.buttonPressed,
-        ]}
-        testID={`${testID}-send-button`}
-        accessibilityRole="button"
-        accessibilityLabel="Send message"
-        accessibilityState={{ disabled: !canSend }}
-      >
-        <Ionicons
-          name="arrow-up"
-          size={20}
-          color={canSend ? colors.background : colors.iconDefault}
-        />
-      </Pressable>
-    ));
+  const sendIconColor = canSend ? colors.background : colors.iconDefault;
+  const sendButtonElement = customSendButton ?? (
+    <Pressable
+      onPress={handleSend}
+      disabled={!canSend}
+      style={({ pressed }) => [
+        styles.circleButton,
+        { backgroundColor: canSend ? colors.primary : colors.secondary },
+        pressed && canSend && styles.buttonPressed,
+      ]}
+      testID={`${testID}-send-button`}
+      accessibilityRole="button"
+      accessibilityLabel="Send message"
+      accessibilityState={{ disabled: !canSend }}
+    >
+      {customIcon(icons?.send, 20, sendIconColor) ?? (
+        <Ionicons name="arrow-up" size={20} color={sendIconColor} />
+      )}
+    </Pressable>
+  );
 
-  const stopButtonElement =
-    customStopButton ??
-    (icons?.stop ? (
-      <Pressable
-        onPress={handleStop}
-        disabled={!canStop}
-        style={({ pressed }) => [
-          styles.circleButton,
-          { backgroundColor: colors.secondary },
-          pressed && canStop && styles.buttonPressed,
-        ]}
-        testID={`${testID}-stop-button`}
-        accessibilityRole="button"
-        accessibilityLabel="Stop processing"
-        accessibilityState={{ disabled: !canStop }}
-      >
-        {typeof icons.stop === "function"
-          ? icons.stop({ size: 16, color: colors.iconDefault })
-          : icons.stop}
-      </Pressable>
-    ) : (
-      <Pressable
-        onPress={handleStop}
-        disabled={!canStop}
-        style={({ pressed }) => [
-          styles.circleButton,
-          { backgroundColor: colors.secondary },
-          pressed && canStop && styles.buttonPressed,
-        ]}
-        testID={`${testID}-stop-button`}
-        accessibilityRole="button"
-        accessibilityLabel="Stop processing"
-        accessibilityState={{ disabled: !canStop }}
-      >
+  const stopButtonElement = customStopButton ?? (
+    <Pressable
+      onPress={handleStop}
+      disabled={!canStop}
+      style={({ pressed }) => [
+        styles.circleButton,
+        { backgroundColor: colors.secondary },
+        pressed && canStop && styles.buttonPressed,
+      ]}
+      testID={`${testID}-stop-button`}
+      accessibilityRole="button"
+      accessibilityLabel="Stop processing"
+      accessibilityState={{ disabled: !canStop }}
+    >
+      {customIcon(icons?.stop, 16, colors.iconDefault) ?? (
         <Ionicons name="stop" size={16} color={colors.iconDefault} />
-      </Pressable>
-    ));
+      )}
+    </Pressable>
+  );
 
   const attachmentPreviewElement =
     uploader.attachments.length > 0 ? (
@@ -1592,15 +698,7 @@ const AjoraChatInputComponent = forwardRef<
           ]}
         >
           {/* Attachment Previews */}
-          {uploader.attachments.length > 0 && (
-            <AttachmentPreview
-              attachments={uploader.attachments}
-              onRemove={handleRemoveAttachment}
-              onRetry={uploader.retry}
-              colors={colors}
-              testID={`${testID}-attachment-preview`}
-            />
-          )}
+          {attachmentPreviewElement}
 
           {isCompact && showAddButton ? addButtonElement : null}
 
@@ -1747,14 +845,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     opacity: 0,
   },
-  textInput: {
-    width: "100%",
-    fontSize: 16,
-    lineHeight: LINE_HEIGHT,
-    paddingTop: 10,
-    paddingBottom: 10,
-    paddingHorizontal: 0,
-  },
   bottomRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1772,11 +862,6 @@ const styles = StyleSheet.create({
     minWidth: 0,
     marginRight: 8,
   },
-  centerContainer: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   actionsContainer: {
     flexDirection: "row",
     alignItems: "center",
@@ -1784,13 +869,6 @@ const styles = StyleSheet.create({
     gap: 8,
     flexShrink: 0,
     flexGrow: 0,
-  },
-  iconButton: {
-    width: BUTTON_SIZE,
-    height: BUTTON_SIZE,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: BUTTON_SIZE / 2,
   },
   circleButton: {
     width: BUTTON_SIZE,
@@ -1803,9 +881,6 @@ const styles = StyleSheet.create({
     opacity: 0.7,
     transform: [{ scale: 0.95 }],
   },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
   agentSelector: {
     flexDirection: "row",
     alignItems: "center",
@@ -1815,63 +890,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 6,
   },
-  agentSelectorIcon: {
-    marginRight: 2,
-  },
   agentSelectorText: {
     fontSize: 14,
     fontWeight: "500",
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "center",
-    alignItems: "center",
-    padding: 24,
-  },
-  modalContent: {
-    width: "100%",
-    maxWidth: 320,
-    borderRadius: 16,
-    padding: 16,
-    ...Platform.select({
-      ios: {
-        shadowColor: "#000",
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.25,
-        shadowRadius: 12,
-      },
-      android: {
-        elevation: 8,
-      },
-    }),
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    marginBottom: 16,
-    textAlign: "center",
-  },
-  modalOption: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 14,
-    borderRadius: 12,
-    marginBottom: 8,
-  },
-  modalOptionIcon: {
-    marginRight: 12,
-  },
-  modalOptionText: {
-    flex: 1,
-  },
-  modalOptionLabel: {
-    fontSize: 16,
-    fontWeight: "500",
-  },
-  modalOptionDescription: {
-    fontSize: 13,
-    marginTop: 2,
   },
   disclaimerText: {
     fontSize: 12,

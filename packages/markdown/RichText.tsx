@@ -26,6 +26,8 @@ export interface RichTextProps {
   text: string;
   /** Semantic theme — drives all markdown colors, sizes, and borders. */
   theme?: MarkdownTheme;
+  /** Changes single values of the styles made from `theme`. */
+  styleOverrides?: Parameters<typeof createMarkdownStyles>[1];
   isThinking?: boolean;
   streaming?: boolean;
   /** Whether text can be selected with a long press. Defaults to the
@@ -63,6 +65,7 @@ function convertLatexDelimiters(text: string): string {
 const RichText = ({
   text,
   theme: propTheme,
+  styleOverrides,
   isThinking = false,
   streaming = false,
   selectable,
@@ -81,8 +84,8 @@ const RichText = ({
   }, [propTheme, isThinking]);
 
   const markdownStyle = React.useMemo(
-    () => createMarkdownStyles(theme),
-    [theme],
+    () => createMarkdownStyles(theme, styleOverrides),
+    [theme, styleOverrides],
   );
 
   const handleLinkPress = useLinkPress(onLinkPress);

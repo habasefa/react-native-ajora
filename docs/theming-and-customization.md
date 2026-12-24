@@ -120,14 +120,17 @@ and `system`; resolve `system` in your app before choosing a base theme.
 
 ## Direct style overrides
 
-For local exceptions, use chat style props:
+For local exceptions, pass a `style` to the slot of that part:
 
 ```tsx
 <AjoraChat
-  containerStyle={{ backgroundColor: colors.background }}
-  inputContainerStyle={{ paddingHorizontal: 16 }}
-  userBubbleStyle={{ borderRadius: 18 }}
-  assistantBubbleStyle={{ borderRadius: 18 }}
+  style={{ backgroundColor: "#F7F7F5" }}
+  scrollView={{ contentContainerStyle: { paddingHorizontal: 8 } }}
+  inputProps={{ style: { paddingHorizontal: 8 } }}
+  messageView={{
+    userMessage: { messageRenderer: { style: { borderRadius: 16 } } },
+    assistantMessage: { markdownRenderer: { style: { paddingHorizontal: 8 } } },
+  }}
 />
 ```
 

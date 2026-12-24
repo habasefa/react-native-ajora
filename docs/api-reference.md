@@ -32,6 +32,7 @@ Root provider for runtime connection and shared agent state.
 | `attachmentLimits`        | `AttachmentLimits`                    | package defaults | Validates count, size, and MIME types                     |
 | `maxFollowUpRuns`         | `number`                              | `25`             | Automatic runs in a row with frontend tool results        |
 | `preferences`             | `Partial<AjoraRuntimePreferences>`    | package defaults | Client preferences such as haptics                        |
+| `iconFamilies`            | `AjoraIconFamilies`                   | Ionicons         | Icon components that suggestions use by name              |
 
 Attachment defaults allow 10 files, 25 MiB per file, and JPEG, PNG, WebP,
 HEIC, PDF, or plain text. Override individual fields as needed.
@@ -107,18 +108,6 @@ Pass a component, partial default props, or a supported class string:
 `chatView` replaces the complete view. Slots named in the view take priority
 over a rest prop with the same name.
 
-#### Chat style props
-
-| Prop                       | Target                   |
-| -------------------------- | ------------------------ |
-| `containerStyle`           | Outer chat view          |
-| `messageListStyle`         | Message list area        |
-| `inputContainerStyle`      | Composer container       |
-| `userBubbleStyle`          | User message bubble      |
-| `assistantBubbleStyle`     | Assistant message bubble |
-| `suggestionContainerStyle` | Suggestions              |
-| `scrollContentStyle`       | Scroller content         |
-
 ### `AjoraPopup`
 
 Extends the chat props except `chatView`.
@@ -182,7 +171,6 @@ Common props:
 | `autoFocus`                   | `boolean`                                 | Focus on mount                                |
 | `compactWhenIdle`             | `boolean`                                 | One row while empty and not focused           |
 | `disclaimerPlacement`         | `"input" \| "list"`                       | Under the composer or after the last message  |
-| `darkMode`                    | `boolean`                                 | Input-specific dark mode                      |
 | `showAgentSelector`           | `boolean`                                 | Show agent picker affordance                  |
 | `agents`                      | `AgentOption[]`                           | Agent picker options                          |
 | `selectedAgentId`             | `string`                                  | Selected agent                                |

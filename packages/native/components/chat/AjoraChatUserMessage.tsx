@@ -1,4 +1,3 @@
-// @ts-nocheck
 import * as React from "react";
 import { useMemo, useState } from "react";
 import * as Clipboard from "expo-clipboard";
@@ -22,6 +21,9 @@ import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { MessageAttachments } from "./MessageAttachments";
 import { getUserMessageText, toPlainMentions } from "../../lib/message-text";
 import type { AjoraTextRenderer } from "../../types";
+
+// The bubble has its own padding; a first paragraph would add to it.
+const BUBBLE_TEXT = { paragraph: { marginTop: 0 } };
 
 export interface AjoraChatUserMessageOnEditMessageProps {
   message: UserMessage;
@@ -245,6 +247,7 @@ export namespace AjoraChatUserMessage {
           <RichText
             text={toPlainMentions(content)}
             theme={markdownTheme}
+            styleOverrides={BUBBLE_TEXT}
             selectable={configuration?.textSelectable}
           />
         )}

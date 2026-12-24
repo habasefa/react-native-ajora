@@ -86,7 +86,12 @@ export default function AjoraChatErrorMessage({
           </Text>
         </View>
         {onRetry && (
-          <TouchableOpacity onPress={onRetry} style={styles.retryButton}>
+          <TouchableOpacity
+            onPress={onRetry}
+            style={styles.retryButton}
+            accessibilityRole="button"
+            accessibilityLabel="Try again"
+          >
             <Text style={[styles.retryText, { color: theme.colors.text }]}>
               Try again
             </Text>
@@ -102,6 +107,7 @@ const styles = StyleSheet.create({
   container: {
     paddingHorizontal: 12,
     paddingTop: 10,
+    paddingBottom: 8,
     alignItems: "flex-start", // Left align like assistant messages
     width: "90%",
   },

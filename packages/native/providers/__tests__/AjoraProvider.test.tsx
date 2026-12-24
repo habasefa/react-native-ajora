@@ -64,6 +64,10 @@ vi.mock("../../lib/react-core", () => ({
 }));
 
 const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
+vi.mock("@react-native-vector-icons/ionicons/static", () => ({
+  default: () => null,
+}));
+
 vi.mock("react-native", () => ({
   AppState: {
     addEventListener: (_type: string, listener: (state: string) => void) => {

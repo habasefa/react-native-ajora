@@ -3,6 +3,8 @@ export {
   AjoraChatInput as AjoraChatInputComponent,
   type AjoraChatInputProps,
   type AjoraChatInputMode,
+  type AjoraChatInputIcon,
+  type AttachmentPickerProps,
   type AjoraChatInputTheme,
   type AjoraChatInputRef,
   type AjoraChatInputChildrenArgs,
@@ -88,10 +90,15 @@ export {
 
 export {
   default as AjoraChatView,
-  AjoraChatScrollView,
-  AjoraChatScrollToBottomButton,
   type AjoraChatViewProps,
 } from "./AjoraChatView";
+
+export {
+  AjoraChatScrollView,
+  AjoraChatScrollToBottomButton,
+  type AjoraChatScrollViewProps,
+  type AjoraChatScrollToBottomButtonProps,
+} from "./AjoraChatScrollView";
 
 export { AjoraChat, type AjoraChatProps } from "./AjoraChat";
 

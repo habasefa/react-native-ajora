@@ -41,12 +41,9 @@ plugin instead of the older `react-native-reanimated/plugin`.
 
 ### Invalid hook call
 
-Run `npm ls react`. If it lists more than one version, install the `react-dom`
-version that matches your React:
-
-```bash
-npx expo install react-dom
-```
+Run `npm ls react`. If it lists more than one version, a package brought its own
+copy of React. Install the React version that your React Native version needs,
+and update the package that asks for another one.
 
 ### BottomSheetModalInternalContext cannot be null
 
@@ -56,13 +53,16 @@ to wrap them in the provider from `@gorhom/bottom-sheet`.
 
 ### Vector icons show missing glyphs
 
-1. Confirm every `@react-native-vector-icons/*` package used by the default UI
-   is installed.
-2. Add each required config plugin to Expo configuration.
+1. Confirm `@react-native-vector-icons/ionicons` is installed, and the package of
+   every other family that you use.
+2. Add their config plugins to Expo configuration.
 3. Run `npx expo prebuild`.
 4. Rebuild the native app.
 
 Metro restart alone does not apply config-plugin changes.
+
+A star shape in place of a suggestion's icon means that its `iconFamily` is not
+in `iconFamilies` on `AjoraProvider`.
 
 ## The UI renders in an unexpected place
 

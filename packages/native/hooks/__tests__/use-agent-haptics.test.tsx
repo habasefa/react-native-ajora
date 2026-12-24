@@ -9,6 +9,7 @@ import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
   true;
 
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("../../providers/AjoraProvider", () => ({
   useAjora: vi.fn(),
 }));
@@ -50,6 +51,12 @@ beforeEach(() => {
       subscribe: vi.fn(),
     },
   });
+});
+
+// The shared limit on ticks is covered in use-haptics.test.tsx.
+let now = 1_000_000;
+beforeEach(() => {
+  vi.spyOn(Date, "now").mockImplementation(() => (now += 1_000));
 });
 
 afterEach(() => {

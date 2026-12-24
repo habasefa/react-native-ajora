@@ -276,6 +276,28 @@ describe("AjoraCore - Suggestions Config Management", () => {
     });
   });
 
+  it("asks the model for the configured kind of title", async () => {
+    const providerAgent = new MockAgent({ agentId: "default" });
+    const calls: any[] = [];
+    providerAgent.runAgentCallback = (input) => calls.push(input);
+    ajoraCore.addAgent__unsafe_dev_only({
+      id: "default",
+      agent: providerAgent as any,
+    });
+    ajoraCore.addSuggestionsConfig({
+      ...createSuggestionsConfig(),
+      titleDescription: "A full question",
+    } as any);
+
+    ajoraCore.reloadSuggestions("default");
+
+    await waitFor(() => expect(calls).toHaveLength(1));
+    const schema = calls[0].tools[0].parameters;
+    expect(
+      schema.properties.suggestions.items.properties.title.description,
+    ).toBe("A full question");
+  });
+
   describe("Loading state", () => {
     it("should return isLoading false when no suggestions are running", () => {
       const result = ajoraCore.getSuggestions("test");

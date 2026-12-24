@@ -75,20 +75,22 @@ not a child of a small, clipped view.
 
 ## Common chat props
 
-| Prop                    | Type                           | Purpose                                            |
-| ----------------------- | ------------------------------ | -------------------------------------------------- |
-| `agentId`               | `string`                       | Selects the runtime agent; defaults to `"default"` |
-| `threadId`              | `string`                       | Selects or creates a conversation                  |
-| `modelId`               | `string`                       | Selects the runtime model                          |
-| `labels`                | `Partial<AjoraChatLabels>`     | Replaces bundled accessibility and UI copy         |
-| `starterSuggestions`    | `Suggestion[]`                 | Shows static suggestions in the empty state        |
-| `isLoading`             | `boolean`                      | Shows app-owned initialization/loading state       |
-| `isModalDefaultOpen`    | `boolean`                      | Sets the initial popup/sidebar state               |
-| `inputProps`            | `Partial<AjoraChatInputProps>` | Controls composer text, pickers, and icons         |
-| `style`                 | `ViewStyle`                    | Overrides the root chat style                      |
-| `textRenderer`          | function                       | Renders both message roles                         |
-| `userTextRenderer`      | function                       | Renders only user message text                     |
-| `assistantTextRenderer` | function                       | Renders only assistant message text                |
+| Prop                    | Type                           | Purpose                                             |
+| ----------------------- | ------------------------------ | --------------------------------------------------- |
+| `agentId`               | `string`                       | Selects the runtime agent; defaults to `"default"`  |
+| `threadId`              | `string`                       | Selects or creates a conversation                   |
+| `modelId`               | `string`                       | Selects the runtime model                           |
+| `labels`                | `Partial<AjoraChatLabels>`     | Replaces bundled accessibility and UI copy          |
+| `starterSuggestions`    | `Suggestion[]`                 | Shows static suggestions in the empty state         |
+| `suggestions`           | `Suggestion[]`                 | Replaces the configured suggestions after an answer |
+| `textSelectable`        | `boolean`                      | Allows or prevents selecting message text           |
+| `isLoading`             | `boolean`                      | Shows app-owned initialization/loading state        |
+| `isModalDefaultOpen`    | `boolean`                      | Sets the initial popup/sidebar state                |
+| `inputProps`            | `Partial<AjoraChatInputProps>` | Controls composer text, pickers, and icons          |
+| `style`                 | `ViewStyle`                    | Overrides the root chat style                       |
+| `textRenderer`          | function                       | Renders both message roles                          |
+| `userTextRenderer`      | function                       | Renders only user message text                      |
+| `assistantTextRenderer` | function                       | Renders only assistant message text                 |
 
 See the [API reference](api-reference.md) for the complete public prop list.
 
@@ -137,7 +139,12 @@ function SupportSuggestions() {
 
 The config can be static (`suggestions`) or dynamic (`instructions`). Use
 `available: "disabled"` to turn suggestions off. Scope a config with
-`consumerAgentId` when multiple agents are on the same screen.
+`consumerAgentId` when multiple agents are on the same screen. A dynamic config
+asks for short button labels as titles; set `titleDescription` to ask for
+something else.
+
+If your app has its own suggestions, for example saved with the conversation,
+pass them as `suggestions`. An empty array shows none.
 
 ## History
 
@@ -194,6 +201,19 @@ Use `inputProps` for common controls:
   }}
 />
 ```
+
+Other options change its shape or replace one part of it:
+
+- `compactWhenIdle` shrinks the composer to one row while it is empty and not
+  focused.
+- `disclaimerPlacement="list"` moves the disclaimer to the end of the
+  conversation.
+- `attachmentOptions` changes the choices in the attachment sheet.
+  `attachmentPicker` replaces the sheet; files chosen through its `onSelect` are
+  still checked and uploaded by Ajora.
+- `settingsButton` replaces the settings button and its agent picker.
+- `MentionSuggestionsComponent` replaces the list of mention suggestions.
+- `isRunning` shows the stop button for a run that your app started itself.
 
 For a fully custom composer, pass the `input` slot. A slot component receives
 the normal `AjoraChatInputProps`, including Ajora's send and stop handlers:
@@ -259,6 +279,9 @@ messages while keeping user text plain:
   assistantTextRenderer={({ content }) => <CustomMarkdown source={content} />}
 />
 ```
+
+`assistantTextRenderer` also receives `streaming`, which is true while the answer
+is still being written.
 
 Keep renderers pure and memoized. They may be called repeatedly while tokens
 stream into the current assistant message.

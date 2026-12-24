@@ -110,6 +110,11 @@ export type DynamicSuggestionsConfig = {
    */
   instructions: string;
   /**
+   * Tells the model what a suggestion's `title` should look like. By default it
+   * is asked for a short button label.
+   */
+  titleDescription?: string;
+  /**
    * The minimum number of suggestions to generate. Defaults to `1`.
    * @default 1
    */

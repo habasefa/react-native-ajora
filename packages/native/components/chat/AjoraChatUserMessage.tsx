@@ -20,7 +20,8 @@ import RichText from "../../../markdown/RichText";
 import type { MarkdownTheme } from "../../../markdown/markdownStyle";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { MessageAttachments } from "./MessageAttachments";
-import { getUserMessageText } from "../../lib/message-text";
+import { getUserMessageText, toPlainMentions } from "../../lib/message-text";
+import type { AjoraTextRenderer } from "../../types";
 
 export interface AjoraChatUserMessageOnEditMessageProps {
   message: UserMessage;
@@ -64,7 +65,7 @@ export type AjoraChatUserMessageProps = WithSlots<
     colors?: AjoraChatUserMessageColorsOverride;
     onLongPress?: (props: { message: UserMessage }) => void;
     style?: StyleProp<ViewStyle>;
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
   }
 >;
 
@@ -120,7 +121,7 @@ export function AjoraChatUserMessage({
     copyButton,
     AjoraChatUserMessage.CopyButton,
     {
-      onClick: () => Clipboard.setStringAsync(flattenedContent),
+      onClick: () => Clipboard.setStringAsync(toPlainMentions(flattenedContent)),
       colors,
     },
   );
@@ -201,7 +202,7 @@ export namespace AjoraChatUserMessage {
     style?: StyleProp<ViewStyle>;
     colors?: AjoraChatUserMessageColors;
     onLongPress?: () => void;
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
   }> = ({
     content,
     style,
@@ -210,6 +211,7 @@ export namespace AjoraChatUserMessage {
     textRenderer,
   }) => {
     const ajoraTheme = useAjoraTheme();
+    const configuration = useAjoraChatConfiguration();
 
     const markdownTheme = React.useMemo<MarkdownTheme>(
       () => ({
@@ -241,8 +243,9 @@ export namespace AjoraChatUserMessage {
           textRenderer({ content })
         ) : (
           <RichText
-            text={content}
+            text={toPlainMentions(content)}
             theme={markdownTheme}
+            selectable={configuration?.textSelectable}
           />
         )}
       </Pressable>

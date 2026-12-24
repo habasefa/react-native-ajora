@@ -233,7 +233,8 @@ cancellation, retry state, and sends the resulting remote URL in the message.
 
 The uploader contract is:
 
-1. Resolve `{ url, key? }` after the file is available to the runtime.
+1. Resolve `{ url, key? }` after the file is available to the runtime. Add
+   `mimeType` and `displayName` if the upload converted the file.
 2. Call `onProgress` with values from `0` to `100`.
 3. Observe `signal` and reject with an `AbortError` when canceled.
 4. Reject with a normal `Error` for retryable failures. The attachment then

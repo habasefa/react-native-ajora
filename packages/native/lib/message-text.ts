@@ -9,3 +9,8 @@ export function getUserMessageText(content?: UserMessage["content"]): string {
     .filter((text) => text.length > 0)
     .join("\n");
 }
+
+/** Turns the composer's mention markup, `{@}[Ada](user-1)`, into `@Ada`. */
+export function toPlainMentions(text: string): string {
+  return text.replace(/\{([^{}]*)\}\[([^[\]]*)\]\([^()]*\)/g, "$1$2");
+}

@@ -61,6 +61,8 @@ history, renders suggestions, submits turns, and manages draft and error state.
 | `threadId`              | `string`                              | generated UUID   | Persisted conversation ID            |
 | `labels`                | `Partial<AjoraChatLabels>`            | English defaults | UI and accessibility copy            |
 | `starterSuggestions`    | `Suggestion[]`                        | —                | Suggestions for the empty state      |
+| `suggestions`           | `Suggestion[]`                        | configured ones  | Suggestions after an answer          |
+| `textSelectable`        | `boolean`                             | renderer default | Whether message text can be selected |
 | `isLoading`             | `boolean`                             | `false`          | App-owned loading state              |
 | `isModalDefaultOpen`    | `boolean`                             | `true`           | Initial open state for shell configs |
 | `inputProps`            | `Partial<AjoraChatInputProps>`        | —                | Composer configuration               |
@@ -76,10 +78,14 @@ history, renders suggestions, submits turns, and manages draft and error state.
 | `showEmptyState`        | `boolean`                             | internal default | Show empty chat UI                   |
 | `showLoadingState`      | `boolean`                             | internal default | Show loading UI                      |
 
-Text renderer props currently contain `content`:
+Text renderers have the type `AjoraTextRenderer`. `streaming` is true while the
+assistant is still writing the message:
 
 ```ts
-type TextRenderer = (props: { content: string }) => React.ReactNode;
+type AjoraTextRenderer = (props: {
+  content: string;
+  streaming?: boolean;
+}) => React.ReactNode;
 ```
 
 #### Chat slots
@@ -163,32 +169,38 @@ the high-level shells.
 
 Common props:
 
-| Prop                 | Type                                      | Description                   |
-| -------------------- | ----------------------------------------- | ----------------------------- |
-| `value`              | `string`                                  | Controlled text value         |
-| `onChange`           | `(value: string) => void`                 | Text change callback          |
-| `onSubmitMessage`    | `(value, attachments?, restore?) => void` | Submit a turn                 |
-| `onStop`             | `() => void`                              | Stop the active run           |
-| `isRunning`          | `boolean`                                 | Show processing/stop behavior |
-| `mode`               | `"input" \| "processing"`                 | Composer mode                 |
-| `placeholder`        | `string`                                  | Input placeholder             |
-| `maxLines`           | `number`                                  | Maximum expanded lines        |
-| `autoFocus`          | `boolean`                                 | Focus on mount                |
-| `darkMode`           | `boolean`                                 | Input-specific dark mode      |
-| `showAgentSelector`  | `boolean`                                 | Show agent picker affordance  |
-| `agents`             | `AgentOption[]`                           | Agent picker options          |
-| `selectedAgentId`    | `string`                                  | Selected agent                |
-| `onAgentSelect`      | `(agent: AgentOption) => void`            | Agent selection               |
-| `models`             | `ModelOption[]`                           | Model picker options          |
-| `selectedModelId`    | `string`                                  | Selected model                |
-| `onModelSelect`      | `(model: ModelOption) => void`            | Model selection               |
-| `mentionSuggestions` | `MentionSuggestion[]`                     | Mention candidates            |
-| `onMentionSelect`    | `(suggestion) => void`                    | Mention selection             |
-| `showAddButton`      | `boolean`                                 | Show add affordance           |
-| `onAddPress`         | `() => void`                              | Add button callback           |
-| `showSettingsButton` | `boolean`                                 | Show settings affordance      |
-| `onSettingsPress`    | `() => void`                              | Settings callback             |
-| `style`              | `StyleProp<ViewStyle>`                    | Root style                    |
+| Prop                          | Type                                      | Description                                   |
+| ----------------------------- | ----------------------------------------- | --------------------------------------------- |
+| `value`                       | `string`                                  | Controlled text value                         |
+| `onChange`                    | `(value: string) => void`                 | Text change callback                          |
+| `onSubmitMessage`             | `(value, attachments?, restore?) => void` | Submit a turn                                 |
+| `onStop`                      | `() => void`                              | Stop the active run                           |
+| `isRunning`                   | `boolean`                                 | Show processing/stop behavior                 |
+| `mode`                        | `"input" \| "processing"`                 | Composer mode                                 |
+| `placeholder`                 | `string`                                  | Input placeholder                             |
+| `maxLines`                    | `number`                                  | Maximum expanded lines                        |
+| `autoFocus`                   | `boolean`                                 | Focus on mount                                |
+| `compactWhenIdle`             | `boolean`                                 | One row while empty and not focused           |
+| `disclaimerPlacement`         | `"input" \| "list"`                       | Under the composer or after the last message  |
+| `darkMode`                    | `boolean`                                 | Input-specific dark mode                      |
+| `showAgentSelector`           | `boolean`                                 | Show agent picker affordance                  |
+| `agents`                      | `AgentOption[]`                           | Agent picker options                          |
+| `selectedAgentId`             | `string`                                  | Selected agent                                |
+| `onAgentSelect`               | `(agent: AgentOption) => void`            | Agent selection                               |
+| `models`                      | `ModelOption[]`                           | Model picker options                          |
+| `selectedModelId`             | `string`                                  | Selected model                                |
+| `onModelSelect`               | `(model: ModelOption) => void`            | Model selection                               |
+| `mentionSuggestions`          | `MentionSuggestion[]`                     | Mention candidates                            |
+| `onMentionSelect`             | `(suggestion) => void`                    | Mention selection                             |
+| `MentionSuggestionsComponent` | component                                 | Replaces the mention list                     |
+| `showAddButton`               | `boolean`                                 | Show add affordance                           |
+| `onAddPress`                  | `() => void`                              | Add button callback                           |
+| `attachmentOptions`           | `AttachmentOption[]`                      | Choices in the attachment sheet               |
+| `attachmentPicker`            | component                                 | Replaces the attachment sheet                 |
+| `showSettingsButton`          | `boolean`                                 | Show settings affordance                      |
+| `onSettingsPress`             | `() => void`                              | Settings callback                             |
+| `settingsButton`              | `ReactElement`                            | Replaces the settings button and agent picker |
+| `style`                       | `StyleProp<ViewStyle>`                    | Root style                                    |
 
 Subcomponent slots include `textInput`, `sendButton`, `stopButton`,
 `startTranscribeButton`, `audioRecorder`, and `children`. Ajora ships no voice

@@ -25,7 +25,7 @@ import {
   computeRegenerateSlice,
   dropFailedAnswer,
 } from "../../lib/regenerate-slice";
-import { getUserMessageText } from "../../lib/message-text";
+import { getUserMessageText, toPlainMentions } from "../../lib/message-text";
 import { ChatSheetProvider } from "../sheets/SheetHost";
 import UserMessageActionSheet from "../sheets/UserMessageActionSheet";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -35,6 +35,7 @@ import { AjoraChatError } from "../../types";
 import { DEFAULT_MODEL_ID } from "../../../shared/constants";
 import { AjoraChatErrorBoundary } from "../AjoraChatErrorBoundary";
 import type { FileAttachment } from "../../lib/fileSystem";
+import type { AjoraTextRenderer } from "../../types";
 
 type UserMessageContent = UserMessage["content"];
 type UserMessageContentPart = Exclude<UserMessageContent, string>[number];
@@ -90,6 +91,12 @@ export type AjoraChatProps = Omit<
   isModalDefaultOpen?: boolean;
   isLoading?: boolean;
   starterSuggestions?: Suggestion[];
+  /** Shown after the last answer instead of the configured suggestions. Pass
+   *  an empty array to show none. */
+  suggestions?: Suggestion[];
+  /** Whether message text can be selected with a long press. Defaults to the
+   *  markdown renderer's own setting. */
+  textSelectable?: boolean;
 
   // ========================================================================
   // Behavior Callbacks
@@ -124,11 +131,11 @@ export type AjoraChatProps = Omit<
   onSendSuccess?: (message: any) => void;
   /** Renderer applied to both user and assistant messages unless a
       side-specific renderer is provided. */
-  textRenderer?: (props: { content: string }) => React.ReactNode;
+  textRenderer?: AjoraTextRenderer;
   /** Overrides `textRenderer` for user messages only. */
-  userTextRenderer?: (props: { content: string }) => React.ReactNode;
+  userTextRenderer?: AjoraTextRenderer;
   /** Overrides `textRenderer` for assistant messages only. */
-  assistantTextRenderer?: (props: { content: string }) => React.ReactNode;
+  assistantTextRenderer?: AjoraTextRenderer;
 };
 export function AjoraChat({
   agentId,
@@ -139,6 +146,8 @@ export function AjoraChat({
   isModalDefaultOpen,
   isLoading = false,
   starterSuggestions,
+  suggestions: controlledSuggestions,
+  textSelectable,
   ...props
 }: AjoraChatProps) {
   // Check for existing configuration provider
@@ -546,7 +555,7 @@ export function AjoraChat({
   }, []);
 
   const handleCopyMessage = useCallback(async (message: UserMessage) => {
-    const text = getUserMessageText(message.content);
+    const text = toPlainMentions(getUserMessageText(message.content));
     if (text) await Clipboard.setStringAsync(text);
     userMessageSheetRef.current?.dismiss();
   }, []);
@@ -571,8 +580,8 @@ export function AjoraChat({
       historyError,
       onRetryHistory: reloadHistory,
       threadId: resolvedThreadId,
-      suggestions: autoSuggestions,
-      isSuggestionsLoading,
+      suggestions: controlledSuggestions ?? autoSuggestions,
+      isSuggestionsLoading: isSuggestionsLoading && !controlledSuggestions,
       starterSuggestions,
       onSelectSuggestion: handleSelectSuggestion,
       suggestionView: providedSuggestionView,
@@ -600,7 +609,9 @@ export function AjoraChat({
   // Gate the stop button on user-initiated sends only. `agent.isRunning`
   // also flips true during `connectAgent`'s thread-attach stream, which is
   // not something the user should be able to "stop" from the input.
-  const shouldAllowStop = isSending && hasMessages;
+  // An app that starts a run itself declares it with `inputProps.isRunning`.
+  const isResponding = isSending || providedInputProps?.isRunning === true;
+  const shouldAllowStop = isResponding && hasMessages;
   const effectiveStopHandler = shouldAllowStop
     ? (providedStopHandler ?? stopCurrentRun)
     : providedStopHandler;
@@ -609,7 +620,7 @@ export function AjoraChat({
     ...providedInputProps,
     onSubmitMessage: onSubmitInput,
     onStop: effectiveStopHandler,
-    isRunning: isSending,
+    isRunning: isResponding,
     // Only inject our per-thread draft control when the consumer hasn't
     // already wired their own controlled value/onChange — otherwise we
     // race their state.
@@ -623,7 +634,7 @@ export function AjoraChat({
     onSubmitMessage: NonNullable<AjoraChatInputProps["onSubmitMessage"]>;
   };
 
-  finalInputProps.mode = isSending
+  finalInputProps.mode = isResponding
     ? "processing"
     : (finalInputProps.mode ?? "input");
 
@@ -656,6 +667,7 @@ export function AjoraChat({
         threadId={resolvedThreadId}
         labels={labels}
         isModalDefaultOpen={isModalDefaultOpen}
+        textSelectable={textSelectable}
       >
         <ChatSheetProvider
           sheet={

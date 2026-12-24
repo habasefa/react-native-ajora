@@ -12,6 +12,17 @@ project follows semantic versioning where practical during the pre-1.0 period.
   the top of the list and leaves room below it for the answer.
 - `onScroll`, `onScrollBeginDrag` and `onScrollEndDrag` on the `scrollView` slot
   report scrolling without replacing the list's own handling.
+- `AjoraChat` accepts `suggestions` to replace the configured ones, and
+  `textSelectable`.
+- `titleDescription` in a dynamic suggestions config tells the model what titles
+  to write.
+- The composer accepts `compactWhenIdle`, `disclaimerPlacement`,
+  `settingsButton`, `attachmentOptions`, `attachmentPicker`, and
+  `MentionSuggestionsComponent`.
+- `inputProps.isRunning` shows the stop button for runs that the app started.
+- Text renderers receive `streaming`. Their type is `AjoraTextRenderer`.
+- `uploadAttachment` can return a new `mimeType` and `displayName` for files that
+  the upload converted.
 - `toRunError()` turns a `RUN_ERROR` event into an `Error` with the event's code.
 
 ### Changed
@@ -24,6 +35,10 @@ project follows semantic versioning where practical during the pre-1.0 period.
   calls stay.
 - `react-native-gesture-handler` and `react-native-safe-area-context` are
   declared peer dependencies. The installation guide already listed both.
+- `expo-linking` is no longer a peer dependency.
+- Light haptic ticks are limited to one every 100 ms, and use a tick that Android
+  phones without fine vibration control can play.
+- Display math has the background color of code.
 - `expo-haptics` is declared as an optional peer dependency.
 - Tests are no longer part of the published package.
 
@@ -59,6 +74,10 @@ project follows semantic versioning where practical during the pre-1.0 period.
 - Copying a user message works from its copy button, and for messages with
   attachments.
 - Bottom sheets in `AjoraPopup` respond to gestures on Android.
+- Mentions in sent messages show as `@Name`, not as the composer's markup.
+- The mention list scrolls when it is long, and responds to touches on Android.
+- Sideways drags on tables, code, and formulas no longer move the sidebar's
+  sheet.
 - The header of `AjoraPopup` stays below the status bar and the camera cutout.
 - A jump to the end is repeated when it arrives before Android has laid out the
   new content. A run error could stay partly hidden below the screen.

@@ -210,6 +210,9 @@ export function AjoraSidebarView({
           // empty with no way to reopen. Driving the index from `isOpen`
           // routes that case through the supported mount animation instead.
           index={isOpen ? 0 : -1}
+          // Sideways drags belong to tables, code and formulas in messages.
+          activeOffsetY={[-10, 10]}
+          failOffsetX={[-10, 10]}
           snapPoints={SNAP_POINTS}
           onChange={handleSheetChange}
           backdropComponent={renderBackdrop}

@@ -12,6 +12,10 @@ export interface UploadResult {
    * cleanup and server-side message linking.
    */
   key?: string;
+  /** Type of the stored file, when the upload changed it. */
+  mimeType?: string;
+  /** Name of the stored file, when the upload changed it. */
+  displayName?: string;
 }
 
 /**

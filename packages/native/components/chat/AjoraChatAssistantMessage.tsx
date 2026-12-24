@@ -23,6 +23,7 @@ import AjoraChatToolCallsView from "./AjoraChatToolCallsView";
 import AjoraChatThoughtsBubble from "./AjoraChatThoughtsBubble";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import type { AjoraAssistantMessage } from "../../types/thinking";
+import type { AjoraTextRenderer } from "../../types";
 
 // ============================================================================
 // Types & Interfaces
@@ -60,7 +61,7 @@ export type AjoraChatAssistantMessageProps = WithSlots<
     showThumbsButtons?: boolean;
     showReadAloudButton?: boolean;
     showRegenerateButton?: boolean;
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
     onLinkPress?: (url: string) => void;
     style?: StyleProp<ViewStyle>;
   }
@@ -457,7 +458,7 @@ export namespace AjoraChatAssistantMessage {
     style?: StyleProp<ViewStyle>;
     streaming?: boolean;
     colors?: AjoraChatAssistantMessageColors;
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
     onLinkPress?: (url: string) => void;
   }> = ({
     content,
@@ -468,6 +469,7 @@ export namespace AjoraChatAssistantMessage {
     onLinkPress,
   }) => {
     const ajoraTheme = useAjoraTheme();
+    const configuration = useAjoraChatConfiguration();
 
     const markdownTheme = React.useMemo<MarkdownTheme>(
       () => ({
@@ -485,13 +487,14 @@ export namespace AjoraChatAssistantMessage {
     return (
       <View style={[styles.markdownContainer, style]}>
         {textRenderer ? (
-          textRenderer({ content })
+          textRenderer({ content, streaming })
         ) : (
           <RichText
             text={content}
             theme={markdownTheme}
             streaming={streaming}
             onLinkPress={onLinkPress}
+            selectable={configuration?.textSelectable}
           />
         )}
       </View>

@@ -40,6 +40,7 @@ import Feather, {
   type FeatherIconName,
 } from "@react-native-vector-icons/feather/static";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
+import { useReducedMotion } from "react-native-reanimated";
 import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,
@@ -47,6 +48,7 @@ import {
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import {
   AttachmentSheet,
+  type AttachmentOption,
   type AttachmentType,
   AgentPickerSheet,
   type AgentOption,
@@ -65,6 +67,7 @@ import {
 } from "react-native-controlled-mentions";
 import {
   AjoraMentionSuggestions,
+  type AjoraMentionSuggestionsProps,
   MentionSuggestion,
 } from "./AjoraMentionSuggestions";
 
@@ -138,6 +141,12 @@ export interface AjoraChatInputProps {
   mode?: AjoraChatInputMode;
   /** Whether auto-focus is enabled */
   autoFocus?: boolean;
+  /** Shrink to a single row while the composer is empty and not focused. Has no
+   *  effect with a custom `textInput`. */
+  compactWhenIdle?: boolean;
+  /** `"input"` keeps the disclaimer under the composer. `"list"` shows it after
+   *  the last message, where it scrolls with the conversation. */
+  disclaimerPlacement?: "input" | "list";
   /**
    * Callback when message is submitted. The composer clears itself right
    * away; if the message turns out not to be accepted, call `restore` to put
@@ -189,12 +198,16 @@ export interface AjoraChatInputProps {
   showSettingsButton?: boolean;
   /** Callback when settings button is pressed */
   onSettingsPress?: () => void;
+  /** Replaces the settings button and with it the built-in agent picker. */
+  settingsButton?: React.ReactElement;
   /** Style for mention text in input */
   mentionTextStyle?: StyleProp<TextStyle>;
   /** Whether mentions are loading */
   mentionLoading?: boolean;
   /** Custom component to render suggestion item */
   SuggestionItem?: React.ComponentType<any>;
+  /** Replaces the list of mention suggestions. */
+  MentionSuggestionsComponent?: React.ComponentType<AjoraMentionSuggestionsProps>;
   /** Function to get string representation of mention for input */
   getMentionPlainString?: (suggestion: MentionSuggestion) => string;
   /** Function to get value of mention */
@@ -217,6 +230,11 @@ export interface AjoraChatInputProps {
   style?: StyleProp<ViewStyle>;
   /** Callback when an attachment type is selected */
   onAttachmentSelect?: (type: AttachmentType) => void;
+  /** Choices in the built-in attachment sheet. */
+  attachmentOptions?: AttachmentOption[];
+  /** Replaces the attachment sheet. Files chosen through `onSelect` are checked
+   *  and uploaded as usual. */
+  attachmentPicker?: React.ComponentType<AttachmentPickerProps>;
   /** Callback when an agent is selected from the picker */
   onAgentSelect?: (agent: AgentOption) => void;
   /** Currently selected agent ID for the agent picker */
@@ -269,6 +287,14 @@ export interface AjoraChatInputProps {
       | React.ReactNode
       | ((props: { size: number; color: string }) => React.ReactNode);
   };
+}
+
+export interface AttachmentPickerProps {
+  visible: boolean;
+  /** The add button, to place a menu next to it. */
+  anchorRef: React.RefObject<View | null>;
+  onClose: () => void;
+  onSelect: (type: AttachmentType) => void;
 }
 
 /**
@@ -334,6 +360,8 @@ export interface AjoraChatTextInputProps extends Omit<TextInputProps, "style"> {
   mentionTextStyle?: StyleProp<TextStyle>;
   mentionLoading?: boolean;
   SuggestionItem?: React.ComponentType<any>;
+  /** Replaces the list of mention suggestions. */
+  MentionSuggestionsComponent?: React.ComponentType<AjoraMentionSuggestionsProps>;
   getMentionPlainString?: (suggestion: MentionSuggestion) => string;
   getMentionValue?: (suggestion: MentionSuggestion) => string;
   maxSuggestions?: number;
@@ -383,6 +411,7 @@ const AjoraChatTextInput = forwardRef<RNTextInput, AjoraChatTextInputProps>(
       onChangeText,
       getMentionPlainString,
       getMentionValue,
+      MentionSuggestionsComponent = AjoraMentionSuggestions,
       ...props
     },
     ref,
@@ -409,7 +438,7 @@ const AjoraChatTextInput = forwardRef<RNTextInput, AjoraChatTextInputProps>(
 
     return (
       <>
-        <AjoraMentionSuggestions
+        <MentionSuggestionsComponent
           {...triggers.mention}
           suggestions={mentionSuggestions}
           onSelect={(suggestion) => {
@@ -428,12 +457,6 @@ const AjoraChatTextInput = forwardRef<RNTextInput, AjoraChatTextInputProps>(
           loading={props.mentionLoading}
           SuggestionItem={props.SuggestionItem}
           maxSuggestions={props.maxSuggestions}
-          theme={{
-            container: {
-              left: -INPUT_PADDING_HORIZONTAL,
-              right: -INPUT_PADDING_HORIZONTAL,
-            },
-          }}
         />
 
         <RNTextInput
@@ -897,6 +920,8 @@ const AjoraChatInputComponent = forwardRef<
   {
     mode = "input",
     autoFocus = false,
+    compactWhenIdle = false,
+    disclaimerPlacement = "input",
     onSubmitMessage,
     onStop,
     isRunning = false,
@@ -912,6 +937,7 @@ const AjoraChatInputComponent = forwardRef<
     onAddPress,
     showSettingsButton = true,
     onSettingsPress,
+    settingsButton: customSettingsButton,
     textInput: customTextInput,
     sendButton: customSendButton,
     stopButton: customStopButton,
@@ -920,6 +946,8 @@ const AjoraChatInputComponent = forwardRef<
     children,
     style,
     onAttachmentSelect,
+    attachmentOptions,
+    attachmentPicker: AttachmentPicker,
     onAgentSelect,
     selectedAgentId,
     agents,
@@ -934,6 +962,7 @@ const AjoraChatInputComponent = forwardRef<
     mentionTextStyle,
     mentionLoading,
     SuggestionItem,
+    MentionSuggestionsComponent,
     getMentionPlainString,
     getMentionValue,
     maxSuggestions,
@@ -953,10 +982,15 @@ const AjoraChatInputComponent = forwardRef<
     selectedModelId ?? defaultModelId,
   );
   const inputRef = useRef<RNTextInput>(null);
+  const [isFocused, setIsFocused] = useState(false);
+  const isReducedMotion = useReducedMotion();
+  const shapeAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
 
   // Bottom Sheet Modal refs
   const attachmentSheetRef = useRef<BottomSheetModal>(null);
+  const addButtonRef = useRef<View>(null);
+  const [isAttachmentPickerOpen, setIsAttachmentPickerOpen] = useState(false);
   const agentPickerSheetRef = useRef<BottomSheetModal>(null);
   const modelsSheetRef = useRef<BottomSheetModal>(null);
 
@@ -1015,6 +1049,13 @@ const AjoraChatInputComponent = forwardRef<
   const resolvedValue = isControlled ? (value ?? "") : internalValue;
   const isProcessing = mode !== "transcribe" && isRunning;
   const hasAttachments = uploader.attachments.length > 0;
+  const isCompact =
+    compactWhenIdle &&
+    !customTextInput &&
+    !isFocused &&
+    mode !== "transcribe" &&
+    resolvedValue.trim().length === 0 &&
+    !hasAttachments;
   const canSend =
     (resolvedValue.trim().length > 0 || hasAttachments) &&
     !!onSubmitMessage &&
@@ -1057,6 +1098,29 @@ const AjoraChatInputComponent = forwardRef<
       useNativeDriver: true,
     }).start();
   }, [mode, fadeAnim]);
+
+  // Android's back button closes the keyboard and leaves the input focused.
+  useEffect(() => {
+    if (!compactWhenIdle) return undefined;
+    const subscription = Keyboard.addListener("keyboardDidHide", () =>
+      inputRef.current?.blur(),
+    );
+    return () => subscription.remove();
+  }, [compactWhenIdle]);
+
+  // Fades instead of animating the layout, which would run during streaming.
+  const wasCompactRef = useRef(isCompact);
+  useEffect(() => {
+    if (wasCompactRef.current === isCompact) return;
+    wasCompactRef.current = isCompact;
+    if (isReducedMotion) return;
+    shapeAnim.setValue(0.5);
+    Animated.timing(shapeAnim, {
+      toValue: 1,
+      duration: 180,
+      useNativeDriver: true,
+    }).start();
+  }, [isCompact, isReducedMotion, shapeAnim]);
 
   useEffect(() => {
     if (isRunning) {
@@ -1172,9 +1236,10 @@ const AjoraChatInputComponent = forwardRef<
 
   const handleOpenAttachmentSheet = useCallback(() => {
     Keyboard.dismiss();
-    attachmentSheetRef.current?.present();
+    if (AttachmentPicker) setIsAttachmentPickerOpen(true);
+    else attachmentSheetRef.current?.present();
     onAddPress?.();
-  }, [onAddPress]);
+  }, [AttachmentPicker, onAddPress]);
 
   const handleOpenAgentPickerSheet = useCallback(() => {
     Keyboard.dismiss();
@@ -1281,6 +1346,8 @@ const AjoraChatInputComponent = forwardRef<
       onSubmitEditing={handleSubmitEditing}
       editable={!isRunning && mode !== "processing"}
       autoFocus={autoFocus}
+      onFocus={() => setIsFocused(true)}
+      onBlur={() => setIsFocused(false)}
       placeholder={placeholder ?? labels.chatInputPlaceholder}
       style={computedStyles.textInput}
       colors={colors}
@@ -1291,6 +1358,7 @@ const AjoraChatInputComponent = forwardRef<
       mentionTextStyle={mentionTextStyle}
       mentionLoading={mentionLoading}
       SuggestionItem={SuggestionItem}
+      MentionSuggestionsComponent={MentionSuggestionsComponent}
       getMentionPlainString={getMentionPlainString}
       getMentionValue={getMentionValue}
       maxSuggestions={maxSuggestions}
@@ -1298,17 +1366,19 @@ const AjoraChatInputComponent = forwardRef<
   );
 
   const addButtonElement = attachmentsEnabled ? (
-    <AjoraChatIconButton
-      onPress={handleOpenAttachmentSheet}
-      icon="add"
-      color={colors.iconDefault}
-      activeColor={colors.iconActive}
-      testID={`${testID}-add-button`}
-      accessibilityLabel="Add attachment"
-    />
+    <View ref={addButtonRef} collapsable={false}>
+      <AjoraChatIconButton
+        onPress={handleOpenAttachmentSheet}
+        icon="add"
+        color={colors.iconDefault}
+        activeColor={colors.iconActive}
+        testID={`${testID}-add-button`}
+        accessibilityLabel="Add attachment"
+      />
+    </View>
   ) : null;
 
-  const settingsButtonElement = (
+  const settingsButtonElement = customSettingsButton ?? (
     <AjoraChatIconButton
       onPress={handleOpenAgentPickerSheet}
       icon="options"
@@ -1512,8 +1582,15 @@ const AjoraChatInputComponent = forwardRef<
         accessibilityRole="none"
         accessibilityLabel="Chat input area"
       >
-        {/* Main Input Container */}
-        <View style={computedStyles.inputWrapper}>
+        {/* Children keep their positions in both shapes: a remounted text
+            input would lose the focus. */}
+        <Animated.View
+          style={[
+            computedStyles.inputWrapper,
+            isCompact && styles.inputWrapperCompact,
+            { opacity: shapeAnim },
+          ]}
+        >
           {/* Attachment Previews */}
           {uploader.attachments.length > 0 && (
             <AttachmentPreview
@@ -1525,18 +1602,30 @@ const AjoraChatInputComponent = forwardRef<
             />
           )}
 
+          {isCompact && showAddButton ? addButtonElement : null}
+
           {/* Top Row: Text Input */}
-          <View style={styles.inputRow}>
+          <View style={isCompact ? styles.inputRowCompact : styles.inputRow}>
             {mode === "transcribe" && audioRecorder
               ? audioRecorder
               : textInputElement}
           </View>
 
           {/* Bottom Row: Toolbar */}
-          <View style={styles.bottomRow}>
+          <View style={isCompact ? styles.bottomRowCompact : styles.bottomRow}>
             {/* Left Side: Add, Settings & Model Selector */}
-            <View style={computedStyles.toolbarContainer}>
-              {showAddButton && addButtonElement}
+            <View
+              style={[
+                computedStyles.toolbarContainer,
+                isCompact && styles.toolbarHidden,
+              ]}
+              pointerEvents={isCompact ? "none" : "auto"}
+              accessibilityElementsHidden={isCompact}
+              importantForAccessibility={
+                isCompact ? "no-hide-descendants" : "auto"
+              }
+            >
+              {!isCompact && showAddButton && addButtonElement}
               {showSettingsButton &&
                 agents &&
                 agents.length > 0 &&
@@ -1551,20 +1640,35 @@ const AjoraChatInputComponent = forwardRef<
               {isProcessing ? stopButtonElement : sendButtonElement}
             </View>
           </View>
-        </View>
+        </Animated.View>
 
         {/* Disclaimer Text */}
-        <Text style={[styles.disclaimerText, { color: colors.placeholder }]}>
-          {labels.chatDisclaimerText}
-        </Text>
+        {disclaimerPlacement === "input" && (
+          <Text style={[styles.disclaimerText, { color: colors.placeholder }]}>
+            {labels.chatDisclaimerText}
+          </Text>
+        )}
       </Animated.View>
 
       {/* Bottom Sheets */}
-      <AttachmentSheet
-        ref={attachmentSheetRef}
-        onSelect={handleAttachmentSelect}
-        testID={`${testID}-attachment-sheet`}
-      />
+      {AttachmentPicker ? (
+        <AttachmentPicker
+          visible={isAttachmentPickerOpen}
+          anchorRef={addButtonRef}
+          onClose={() => setIsAttachmentPickerOpen(false)}
+          onSelect={(type) => {
+            setIsAttachmentPickerOpen(false);
+            void handleAttachmentSelect(type);
+          }}
+        />
+      ) : (
+        <AttachmentSheet
+          ref={attachmentSheetRef}
+          onSelect={handleAttachmentSelect}
+          options={attachmentOptions}
+          testID={`${testID}-attachment-sheet`}
+        />
+      )}
 
       <AgentPickerSheet
         ref={agentPickerSheetRef}
@@ -1622,6 +1726,26 @@ const styles = StyleSheet.create({
   },
   inputRow: {
     width: "100%",
+  },
+  inputWrapperCompact: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
+  inputRowCompact: {
+    flex: 1,
+    minWidth: 0,
+  },
+  bottomRowCompact: {
+    marginLeft: 8,
+  },
+  // Hidden instead of removed: custom buttons may hold state. Not with
+  // `display: "none"`, which React Native 0.81 crashes on when it lays out the
+  // composer again.
+  toolbarHidden: {
+    position: "absolute",
+    opacity: 0,
   },
   textInput: {
     width: "100%",

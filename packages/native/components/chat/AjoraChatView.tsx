@@ -22,7 +22,7 @@ import { WithSlots, renderSlot } from "../../lib/slots";
 import AjoraChatInput, { AjoraChatInputProps } from "./AjoraChatInput";
 import { Suggestion } from "../../../core";
 import { AssistantMessage, Message } from "@ag-ui/core";
-import AjoraChatSuggestionView, {} from "./AjoraChatSuggestionView";
+import AjoraChatSuggestionView from "./AjoraChatSuggestionView";
 import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
   dedupeMessagesById,
@@ -36,9 +36,13 @@ import AjoraChatErrorMessage, {
 } from "./AjoraChatErrorMessage";
 import { SheetHost } from "../sheets/SheetHost";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
-import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
+import {
+  AjoraChatDefaultLabels,
+  useAjoraChatConfiguration,
+} from "../../providers/AjoraChatConfigurationProvider";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
 import { useChatScroll } from "../../hooks/use-chat-scroll";
+import type { AjoraTextRenderer } from "../../types";
 
 // ============================================================================
 // Types
@@ -83,11 +87,11 @@ export type AjoraChatViewProps = WithSlots<
     onMessageLongPress?: (message: Message) => void;
     /** Renderer applied to both user and assistant messages unless a
         side-specific renderer is provided. */
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
     /** Overrides `textRenderer` for user messages only. */
-    userTextRenderer?: (props: { content: string }) => React.ReactNode;
+    userTextRenderer?: AjoraTextRenderer;
     /** Overrides `textRenderer` for assistant messages only. */
-    assistantTextRenderer?: (props: { content: string }) => React.ReactNode;
+    assistantTextRenderer?: AjoraTextRenderer;
     style?: StyleProp<ViewStyle>;
 
     // ========================================================================
@@ -721,11 +725,20 @@ function AjoraChatViewInner({
   // FlashList footer: thinking indicator → run-error → suggestions.
   // Order matches the previous DOM order inside `AjoraChatMessageView` so
   // visual behavior is unchanged.
+  const showDisclaimer =
+    inputProps?.disclaimerPlacement === "list" && !isEmpty && !isRunning;
   const ListFooter = (
     <>
       {BoundThinkingIndicator}
       {BoundRunErrorMessage}
       {BoundSuggestionView}
+      {showDisclaimer ? (
+        <Text
+          style={[styles.disclaimer, { color: theme.colors.placeholder }]}
+        >
+          {(chatConfig?.labels ?? AjoraChatDefaultLabels).chatDisclaimerText}
+        </Text>
+      ) : null}
     </>
   );
 
@@ -829,6 +842,12 @@ const styles = StyleSheet.create({
   },
   scrollView: {
     flex: 1,
+  },
+  disclaimer: {
+    fontSize: 12,
+    marginTop: 12,
+    paddingHorizontal: 16,
+    opacity: 0.7,
   },
   scrollViewContent: {
     paddingBottom: 16,

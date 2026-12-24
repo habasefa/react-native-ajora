@@ -15,6 +15,7 @@ import { useRenderActivityMessage, useRenderCustomMessages } from "../../hooks";
 import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
 import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
+import type { AjoraTextRenderer } from "../../types";
 
 /**
  * Inline slot values (`{ showCopyButton: false }`) are new objects on every
@@ -61,7 +62,7 @@ const MemoizedAssistantMessage = React.memo(
     isRunning: boolean;
     onRegenerate?: (message: AssistantMessage) => void;
     slot?: AjoraChatMessageViewProps["assistantMessage"];
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
   }) {
     return renderSlot(slot, AjoraChatAssistantMessage, {
       message,
@@ -135,7 +136,7 @@ const MemoizedUserMessage = React.memo(
     message: UserMessage;
     slot?: AjoraChatMessageViewProps["userMessage"];
     onLongPress?: (message: UserMessage) => void;
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
   }) {
     return renderSlot(slot, AjoraChatUserMessage, {
       message,
@@ -217,11 +218,11 @@ export type AjoraChatMessageViewProps = Omit<
       onMessageLongPress?: (message: Message) => void;
       /** Renderer applied to both user and assistant messages unless a
           side-specific renderer is provided. */
-      textRenderer?: (props: { content: string }) => React.ReactNode;
+      textRenderer?: AjoraTextRenderer;
       /** Overrides `textRenderer` for user messages only. */
-      userTextRenderer?: (props: { content: string }) => React.ReactNode;
+      userTextRenderer?: AjoraTextRenderer;
       /** Overrides `textRenderer` for assistant messages only. */
-      assistantTextRenderer?: (props: { content: string }) => React.ReactNode;
+      assistantTextRenderer?: AjoraTextRenderer;
       /** Whether to show the thinking indicator when isRunning is true */
       showThinkingIndicator?: boolean;
       /** Error message to display at the bottom of the chat */
@@ -268,9 +269,9 @@ export function useRenderMessage({
   userMessage?: AjoraChatMessageViewProps["userMessage"];
   onRegenerate?: (message: AssistantMessage) => void;
   onMessageLongPress?: (message: Message) => void;
-  textRenderer?: (props: { content: string }) => React.ReactNode;
-  assistantTextRenderer?: (props: { content: string }) => React.ReactNode;
-  userTextRenderer?: (props: { content: string }) => React.ReactNode;
+  textRenderer?: AjoraTextRenderer;
+  assistantTextRenderer?: AjoraTextRenderer;
+  userTextRenderer?: AjoraTextRenderer;
 }) {
   const renderCustomMessage = useRenderCustomMessages();
   const { renderActivityMessage } = useRenderActivityMessage();

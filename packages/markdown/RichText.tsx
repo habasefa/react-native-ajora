@@ -28,6 +28,9 @@ export interface RichTextProps {
   theme?: MarkdownTheme;
   isThinking?: boolean;
   streaming?: boolean;
+  /** Whether text can be selected with a long press. Defaults to the
+   *  renderer's own setting. */
+  selectable?: boolean;
   /**
    * Receives every pressed link. Without it, only http, https, mailto and tel
    * links are opened and all others are ignored.
@@ -62,6 +65,7 @@ const RichText = ({
   theme: propTheme,
   isThinking = false,
   streaming = false,
+  selectable,
   onLinkPress,
 }: RichTextProps) => {
   const processedText = React.useMemo(
@@ -86,11 +90,21 @@ const RichText = ({
   // Fallback when react-native-enriched-markdown is not installed
   if (!EnrichedMarkdownText) {
     return (
-      <Text style={{ color: theme.textColor, fontSize: theme.fontSize, lineHeight: theme.lineHeight }}>
+      <Text
+        selectable={selectable}
+        style={{
+          color: theme.textColor,
+          fontSize: theme.fontSize,
+          lineHeight: theme.lineHeight,
+        }}
+      >
         {processedText}
       </Text>
     );
   }
+
+  // An explicit `undefined` would replace the renderer's default.
+  const selection = selectable === undefined ? {} : { selectable };
 
   // Use StreamdownText for in-progress streaming messages when available
   if (streaming && StreamdownText) {
@@ -100,6 +114,7 @@ const RichText = ({
         flavor="github"
         markdownStyle={markdownStyle}
         onLinkPress={handleLinkPress}
+        {...selection}
       />
     );
   }
@@ -110,6 +125,7 @@ const RichText = ({
       flavor="github"
       markdownStyle={markdownStyle}
       onLinkPress={handleLinkPress}
+      {...selection}
     />
   );
 };

@@ -36,13 +36,21 @@ vi.mock("../AjoraChatEmptyState", () => ({
   default: () => <div data-testid="empty-state" />,
 }));
 vi.mock("../AjoraChatThinkingIndicator", () => ({ default: () => null }));
-vi.mock("../AjoraChatSuggestionView", () => ({ default: () => null }));
+vi.mock("../AjoraChatSuggestionView", () => ({
+  default: ({ suggestions }: any) =>
+    suggestions.map((s: any) => <i key={s.title}>{s.title}</i>),
+}));
 vi.mock("../AjoraMentionSuggestions", () => ({
   AjoraMentionSuggestions: () => null,
 }));
 vi.mock("../../../../markdown/RichText", () => ({
-  default: ({ text, onLinkPress }: any) => (
-    <span onClick={() => onLinkPress?.("myapp://orders/1")}>{text}</span>
+  default: ({ text, onLinkPress, selectable }: any) => (
+    <span
+      data-selectable={String(selectable)}
+      onClick={() => onLinkPress?.("myapp://orders/1")}
+    >
+      {text}
+    </span>
   ),
 }));
 
@@ -551,6 +559,18 @@ describe("copying a user message", () => {
     expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("look at this");
   });
 
+  it("shows and copies a mention as text, not as the composer's markup", async () => {
+    agent.messages = [message("u1", "user", "ask {@}[Ada](user-1) {x}")];
+    await renderChat(<App />);
+
+    fireEvent.contextMenu(screen.getByText("ask @Ada {x}"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Copy Message"));
+    });
+
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("ask @Ada {x}");
+  });
+
   it("copies from the message's own copy button, and confirms only then", async () => {
     vi.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("no"));
     render(
@@ -770,5 +790,172 @@ describe("voice placeholder", () => {
   it("is no longer part of AjoraChatInput", () => {
     expect("AudioRecorder" in AjoraChatInput).toBe(false);
     expect(AjoraChatView).toBeTruthy();
+  });
+});
+
+describe("chat options", () => {
+  const disclaimer = "check the answers";
+  const history = () => [
+    message("u1", "user", "question"),
+    message("a1", "assistant", "answer"),
+  ];
+
+  it("shows the app's own suggestions", async () => {
+    agent.messages = history();
+    const suggestion = { title: "Go on", message: "go on", isLoading: false };
+    await renderChat(<App suggestions={[suggestion]} />);
+
+    expect(screen.getByText("Go on")).toBeTruthy();
+  });
+
+  it("offers to stop a run that the app started itself", async () => {
+    agent.messages = history();
+    const onStop = vi.fn();
+    await renderChat(<App inputProps={{ isRunning: true, onStop }} />);
+
+    fireEvent.click(screen.getByLabelText("Stop processing"));
+
+    expect(onStop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Send message")).toBeNull();
+  });
+
+  it("applies textSelectable to both sides of the conversation", async () => {
+    agent.messages = history();
+    await renderChat(<App textSelectable={false} />);
+
+    for (const text of ["question", "answer"]) {
+      const node = screen.getByText(text) as any;
+      expect(node.getAttribute("data-selectable")).toBe("false");
+    }
+  });
+
+  it("tells a custom text renderer when the answer is still being written", async () => {
+    const stream = new Subject<BaseEvent>();
+    agent.script = () => stream;
+    await renderChat(
+      <App
+        assistantTextRenderer={({ content, streaming }) => (
+          <b>{`${content}${streaming ? "…" : ""}`}</b>
+        )}
+      />,
+    );
+    type("hi");
+    await pressSend();
+    await act(async () => {
+      for (const event of [
+        { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" },
+        { type: EventType.TEXT_MESSAGE_START, messageId: "a1", role: "assistant" },
+        { type: EventType.TEXT_MESSAGE_CONTENT, messageId: "a1", delta: "hello" },
+      ]) {
+        stream.next(event as any);
+      }
+    });
+    expect(screen.getByText("hello…")).toBeTruthy();
+
+    await act(async () => {
+      stream.next({ type: EventType.TEXT_MESSAGE_END, messageId: "a1" } as any);
+      stream.next({
+        type: EventType.RUN_FINISHED,
+        threadId: "thread-1",
+        runId: "r",
+      } as any);
+      stream.complete();
+    });
+    expect(screen.getByText("hello")).toBeTruthy();
+  });
+
+  it("moves the disclaimer from the composer to the end of the conversation", async () => {
+    const options = {
+      labels: { chatDisclaimerText: disclaimer },
+      inputProps: { disclaimerPlacement: "list" as const },
+    };
+    await renderChat(<App {...options} />);
+    expect(screen.queryByText(disclaimer)).toBeNull();
+    cleanup();
+
+    agent.messages = history();
+    await renderChat(<App {...options} />);
+
+    const node = screen.getByText(disclaimer) as any;
+    const composer = screen.getByTestId("ajora-chat-input") as any;
+    expect(composer.contains(node)).toBe(false);
+  });
+
+  it("hides the toolbar of a compact composer until it is used", async () => {
+    await renderChat(
+      <App
+        inputProps={{
+          compactWhenIdle: true,
+          agents: [{ id: "default", name: "Default" }] as any,
+          settingsButton: <b>my agents</b>,
+        }}
+      />,
+    );
+    const field = input() as any;
+    const isToolbarHidden = () =>
+      !!(screen.getByText("my agents") as any).closest("[aria-hidden=true]");
+    expect(isToolbarHidden()).toBe(true);
+
+    fireEvent.focus(field);
+    expect(isToolbarHidden()).toBe(false);
+    // A remounted input would drop the keyboard.
+    expect(input()).toBe(field);
+
+    type("draft");
+    fireEvent.blur(field);
+    expect(isToolbarHidden()).toBe(false);
+
+    type("");
+    expect(isToolbarHidden()).toBe(true);
+  });
+
+  it("uploads what a custom attachment picker chooses", async () => {
+    pick.files = [
+      { id: "f1", displayName: "a.heic", mimeType: "image/heic", type: "image", uri: "file:///a.heic" },
+    ];
+    const uploadAttachment = vi.fn(async () => ({
+      url: "https://cdn.example/a.jpg",
+      mimeType: "image/jpeg",
+      displayName: "a.jpg",
+    }));
+    const Picker = ({ visible, onSelect }: any) =>
+      visible ? <button onClick={() => onSelect("gallery")}>my photos</button> : null;
+    await renderChat(
+      <App
+        provider={{ uploadAttachment }}
+        inputProps={{ attachmentPicker: Picker }}
+      />,
+    );
+    expect(screen.queryByText("my photos")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Add attachment"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("my photos"));
+    });
+    expect(screen.queryByText("my photos")).toBeNull();
+    await pressSend();
+
+    // The stored file was converted: the message describes that one.
+    expect(agent.messages[0].content).toEqual([
+      expect.objectContaining({ mimeType: "image/jpeg", filename: "a.jpg" }),
+    ]);
+  });
+
+  it("offers only the given attachment options", async () => {
+    await renderChat(
+      <App
+        provider={{ uploadAttachment: vi.fn() }}
+        inputProps={{
+          attachmentOptions: [
+            { id: "gallery", label: "Gallery", icon: "image-outline" },
+          ],
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Add attachment"));
+
+    expect(screen.getByLabelText("Gallery")).toBeTruthy();
+    expect(screen.queryByLabelText("Files")).toBeNull();
   });
 });

@@ -12,13 +12,19 @@ import { AjoraPreferencesProvider } from "../../providers/ajora-preferences";
 
 // Mock the optional-haptics seam (a real, resolvable module) rather than the
 // unresolvable `expo-haptics` specifier.
-const { impactAsync, notificationAsync } = vi.hoisted(() => ({
+const { platform, performAndroidHapticsAsync, impactAsync, notificationAsync } = vi.hoisted(() => ({
+  platform: { OS: "ios" },
+  performAndroidHapticsAsync: vi.fn((_t: string) => Promise.resolve()),
   impactAsync: vi.fn((_s: string) => Promise.resolve()),
   notificationAsync: vi.fn((_t: string) => Promise.resolve()),
 }));
 
+vi.mock("react-native", () => ({ Platform: platform }));
+
 vi.mock("../../lib/optional-haptics", () => ({
   haptics: {
+    performAndroidHapticsAsync,
+    AndroidHaptics: { Keyboard_Tap: "keyboard-tap" },
     impactAsync,
     notificationAsync,
     ImpactFeedbackStyle: { Light: "light", Medium: "medium", Heavy: "heavy" },
@@ -53,7 +59,15 @@ function renderWith(hapticsEnabled?: boolean) {
   return renderer;
 }
 
+let now = 1_000_000;
+
+beforeEach(() => {
+  now += 1_000;
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+});
+
 afterEach(() => {
+  platform.OS = "ios";
   vi.clearAllMocks();
 });
 
@@ -98,6 +112,34 @@ describe("useAjoraHaptics", () => {
       act(() => haptics.notifyError());
       expect(notificationAsync).toHaveBeenLastCalledWith("error");
     });
+  });
+
+  it("limits light ticks across all chats, but never other feedback", () => {
+    renderWith(true);
+    const firstChat = haptics;
+    renderWith(true);
+
+    act(() => {
+      firstChat.impactLight();
+      haptics.impactLight();
+      haptics.notifySuccess();
+    });
+    expect(impactAsync).toHaveBeenCalledTimes(1);
+    expect(notificationAsync).toHaveBeenCalledTimes(1);
+
+    now += 100;
+    act(() => haptics.impactLight());
+    expect(impactAsync).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses a tick that Android phones can play", () => {
+    platform.OS = "android";
+    renderWith(true);
+
+    act(() => haptics.impactLight());
+
+    expect(performAndroidHapticsAsync).toHaveBeenCalledWith("keyboard-tap");
+    expect(impactAsync).not.toHaveBeenCalled();
   });
 
   describe("stability", () => {

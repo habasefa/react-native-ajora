@@ -5,8 +5,7 @@ import * as DocumentPicker from "expo-document-picker";
 // import points to the new File/Directory class API; the legacy surface lives
 // at "expo-file-system/legacy".
 import * as FileSystem from "expo-file-system/legacy";
-import * as Linking from "expo-linking";
-import { Alert, } from "react-native";
+import { Alert, Linking } from "react-native";
 
 // ============================================================================
 // Types & Interfaces

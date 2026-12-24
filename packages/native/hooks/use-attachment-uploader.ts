@@ -138,6 +138,8 @@ export function useAttachmentUploader(
                   uploadProgress: 100,
                   remoteUrl: result.url,
                   remoteKey: result.key,
+                  mimeType: result.mimeType ?? a.mimeType,
+                  displayName: result.displayName ?? a.displayName,
                   uploadError: undefined,
                 }
               : a,

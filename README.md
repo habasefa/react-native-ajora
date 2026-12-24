@@ -56,7 +56,7 @@ npx expo install \
   react-native-gesture-handler react-native-safe-area-context \
   @gorhom/bottom-sheet @shopify/flash-list moti \
   expo-clipboard expo-document-picker expo-file-system expo-image-picker \
-  expo-linear-gradient expo-linking @expo/react-native-action-sheet
+  expo-linear-gradient @expo/react-native-action-sheet
 ```
 
 `react-dom` is not used on the device. It is a peer dependency of a library

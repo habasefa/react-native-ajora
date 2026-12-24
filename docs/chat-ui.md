@@ -279,6 +279,22 @@ Available direct style props include `containerStyle`, `messageListStyle`,
 `inputContainerStyle`, `userBubbleStyle`, `assistantBubbleStyle`,
 `suggestionContainerStyle`, and `scrollContentStyle`.
 
+## Scrolling
+
+The list follows new and growing content. A drag away from the end stops it, and
+dragging back, the scroll-to-bottom button, or a new message starts it again.
+Set `autoScroll={false}` to turn following off.
+
+To show each new question at the top with room below it for the answer, set
+`anchorLatestUserMessage`. The room is removed when the run ends:
+
+```tsx
+<AjoraChat scrollView={{ anchorLatestUserMessage: true }} />
+```
+
+The same slot accepts `onScroll`, `onScrollBeginDrag`, and `onScrollEndDrag`,
+for example to hide a header.
+
 ## Labels and accessibility
 
 Every visible control has a default accessibility label. Override copy through

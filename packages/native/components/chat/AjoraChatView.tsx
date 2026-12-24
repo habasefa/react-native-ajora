@@ -1,11 +1,5 @@
 // @ts-nocheck
-import React, {
-  useRef,
-  useCallback,
-  useEffect,
-  useState,
-  useMemo,
-} from "react";
+import React, { useCallback, useMemo } from "react";
 import {
   View,
   ScrollView,
@@ -14,7 +8,6 @@ import {
   StyleSheet,
   NativeSyntheticEvent,
   NativeScrollEvent,
-  LayoutChangeEvent,
   Pressable,
   ActivityIndicator,
   Text,
@@ -48,6 +41,7 @@ import { SheetHost } from "../sheets/SheetHost";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
+import { useChatScroll } from "../../hooks/use-chat-scroll";
 
 // ============================================================================
 // Types
@@ -175,324 +169,6 @@ export type AjoraChatViewProps = WithSlots<
 >;
 
 // ============================================================================
-// Auto-Scroll Hook
-// ============================================================================
-
-const FOLLOW_RESUME_THRESHOLD = 4;
-
-interface UseAutoScrollOptions {
-  /** Enable/disable auto-scroll behavior */
-  enabled: boolean;
-  /** Whether content is currently being streamed/updated */
-  isStreaming: boolean;
-  /** Messages array to track changes */
-  messages: Message[];
-  /** Threshold (in pixels) to consider "at bottom" */
-  bottomThreshold?: number;
-  /** Threshold (in pixels) from the top that triggers `onScrolledToTop`.
-   *  Defaults to 200 — wide enough that fast scroll gestures still fire
-   *  before the user hits the edge. */
-  topThreshold?: number;
-  /** Fired once each time the user crosses into the top threshold.
-   *  Edge-triggered so `loadMore` doesn't get spammed while idle at top. */
-  onScrolledToTop?: () => void;
-  /** When set, scroll position (offset + atBottom) is remembered per
-   *  threadId across switches. Switching to a known thread restores the
-   *  saved position; brand-new threads default to bottom. */
-  threadId?: string;
-}
-
-interface UseAutoScrollReturn {
-  // Ref points to a FlashList<Message> in the FlashList code path. Typed as
-  // any here to keep this hook usable from both the FlashList scrollview
-  // (default) and a fallback ScrollView if a consumer overrides the slot.
-  scrollViewRef: React.RefObject<any>;
-  isAtBottom: boolean;
-  scrollToBottom: (animated?: boolean) => void;
-  handleScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  handleContentSizeChange: (width: number, height: number) => void;
-  handleLayout: (event: LayoutChangeEvent) => void;
-}
-
-function useAutoScroll({
-  enabled,
-  isStreaming,
-  messages,
-  bottomThreshold = 100,
-  topThreshold = 200,
-  onScrolledToTop,
-  threadId,
-}: UseAutoScrollOptions): UseAutoScrollReturn {
-  const scrollViewRef = useRef<any>(null);
-  const [isAtBottom, setIsAtBottom] = useState(true);
-  const contentHeight = useRef(0);
-  const scrollViewHeight = useRef(0);
-  const currentScrollY = useRef(0);
-  const shouldFollowOutputRef = useRef(true);
-  const isUserScrolling = useRef(false);
-  const scrollTimeout = useRef<NodeJS.Timeout | null>(null);
-
-  // Edge-trigger for scroll-to-top: only fire `onScrolledToTop` once per
-  // entry into the threshold zone. Otherwise the callback would re-fire on
-  // every scroll event while the user idled at the top.
-  const wasNearTopRef = useRef(false);
-  const onScrolledToTopRef = useRef(onScrolledToTop);
-  onScrolledToTopRef.current = onScrolledToTop;
-
-  // Per-thread scroll position memory. Saving on every scroll would thrash
-  // the Map, so we save (a) on each visible scroll event (cheap) and (b) on
-  // threadId change. Restore happens once the new thread's content has
-  // measured — see `pendingRestoreRef` + `handleContentSizeChange`.
-  const scrollPositionsRef = useRef<
-    Map<string, { offset: number; atBottom: boolean }>
-  >(new Map());
-  const previousThreadIdRef = useRef<string | undefined>(threadId);
-  const pendingRestoreRef = useRef<{
-    threadId: string;
-    offset: number;
-  } | null>(null);
-
-  // Track content changes to trigger scroll
-  const lastMessageId = useMemo(() => {
-    return messages[messages.length - 1]?.id;
-  }, [messages]);
-
-  const lastMessageContent = useMemo(() => {
-    const lastMsg = messages[messages.length - 1];
-    return lastMsg?.role === "assistant" ? lastMsg.content : null;
-  }, [messages]);
-
-  const updateAtBottom = useCallback((atBottom: boolean) => {
-    setIsAtBottom(atBottom);
-  }, []);
-
-  // Scroll to bottom helper. Both FlashList and ScrollView accept the same
-  // `{ animated }` shape, so this works for either underlying implementation.
-  const scrollToBottom = useCallback(
-    (animated = true) => {
-      shouldFollowOutputRef.current = true;
-      updateAtBottom(true);
-      if (scrollViewRef.current) {
-        scrollViewRef.current.scrollToEnd?.({ animated });
-      }
-    },
-    [updateAtBottom],
-  );
-
-  // Check if we're at the bottom
-  const getDistanceFromBottom = useCallback(() => {
-    const maxScroll = contentHeight.current - scrollViewHeight.current;
-    return maxScroll - currentScrollY.current;
-  }, []);
-
-  const checkIfAtBottom = useCallback(() => {
-    return getDistanceFromBottom() <= bottomThreshold;
-  }, [bottomThreshold, getDistanceFromBottom]);
-
-  const checkIfShouldResumeFollowing = useCallback(() => {
-    return getDistanceFromBottom() <= FOLLOW_RESUME_THRESHOLD;
-  }, [getDistanceFromBottom]);
-
-  // On threadId change: snapshot the outgoing thread's scroll position and
-  // mark a pending restore for the incoming one. The actual scroll happens
-  // in `handleContentSizeChange` once the new thread's messages have laid
-  // out — scrolling earlier is a no-op because the new content has zero
-  // height.
-  useEffect(() => {
-    const previous = previousThreadIdRef.current;
-    if (previous && previous !== threadId) {
-      scrollPositionsRef.current.set(previous, {
-        offset: currentScrollY.current,
-        atBottom: shouldFollowOutputRef.current,
-      });
-    }
-    if (threadId && previous !== threadId) {
-      const saved = scrollPositionsRef.current.get(threadId);
-      if (saved && !saved.atBottom) {
-        pendingRestoreRef.current = { threadId, offset: saved.offset };
-        shouldFollowOutputRef.current = false;
-        updateAtBottom(false);
-      } else {
-        // Brand-new thread, or the user was at the bottom — just default to
-        // bottom (the existing auto-scroll logic will keep it pinned).
-        pendingRestoreRef.current = null;
-        shouldFollowOutputRef.current = true;
-        updateAtBottom(true);
-      }
-      // Reset top-edge tracking so a fresh top reveal in the new thread
-      // can trigger pagination again.
-      wasNearTopRef.current = false;
-    }
-    previousThreadIdRef.current = threadId;
-  }, [threadId, updateAtBottom]);
-
-  // Handle scroll events
-  const handleScroll = useCallback(
-    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } =
-        event.nativeEvent;
-      const previousScrollY = currentScrollY.current;
-      currentScrollY.current = contentOffset.y;
-      contentHeight.current = contentSize.height;
-      scrollViewHeight.current = layoutMeasurement.height;
-
-      // Mark as user scrolling
-      isUserScrolling.current = true;
-
-      // Clear existing timeout
-      if (scrollTimeout.current) {
-        clearTimeout(scrollTimeout.current);
-      }
-
-      // Reset user scrolling flag after a delay
-      scrollTimeout.current = setTimeout(() => {
-        isUserScrolling.current = false;
-      }, 150);
-
-      // Update isAtBottom state
-      const atBottom = checkIfAtBottom();
-      updateAtBottom(atBottom);
-
-      // User intent wins over streaming follow. Even a small upward drag near
-      // the bottom means "hold this reading position" until they return to
-      // bottom or tap the scroll-to-bottom affordance.
-      const scrolledUp = contentOffset.y < previousScrollY - 1;
-      if (scrolledUp) {
-        shouldFollowOutputRef.current = false;
-      } else if (checkIfShouldResumeFollowing()) {
-        shouldFollowOutputRef.current = true;
-      }
-
-      // Edge-triggered top detection. We only fire when we *enter* the
-      // top zone — staying there shouldn't repeat the call. The
-      // `contentSize.height > layoutMeasurement.height` guard prevents
-      // false positives on threads that don't yet fill the viewport.
-      const isNearTop =
-        contentOffset.y <= topThreshold &&
-        contentSize.height > layoutMeasurement.height;
-      if (isNearTop && !wasNearTopRef.current) {
-        wasNearTopRef.current = true;
-        onScrolledToTopRef.current?.();
-      } else if (!isNearTop && wasNearTopRef.current) {
-        wasNearTopRef.current = false;
-      }
-
-      // Persist position for the active thread on every scroll. This is
-      // cheap (Map.set on a single string key) and means a thread switch
-      // captures the freshest offset, not whatever the last `useEffect`
-      // happened to see.
-      if (threadId) {
-        scrollPositionsRef.current.set(threadId, {
-          offset: contentOffset.y,
-          atBottom: shouldFollowOutputRef.current,
-        });
-      }
-    },
-    [
-      checkIfAtBottom,
-      checkIfShouldResumeFollowing,
-      threadId,
-      topThreshold,
-      updateAtBottom,
-    ],
-  );
-
-  // Handle content size changes (triggered when content updates)
-  const handleContentSizeChange = useCallback(
-    (width: number, height: number) => {
-      const shouldFollowOutput =
-        enabled && shouldFollowOutputRef.current && !isUserScrolling.current;
-      contentHeight.current = height;
-
-      // Restore saved scroll position when the incoming thread has laid
-      // out enough content to honor the offset. If the saved offset is
-      // taller than the current content (e.g. only a partial page has
-      // loaded), defer to the next size change.
-      const pending = pendingRestoreRef.current;
-      if (
-        pending &&
-        pending.threadId === threadId &&
-        height >= pending.offset + scrollViewHeight.current
-      ) {
-        // FlashListRef uses `scrollToOffset({offset, animated})`. ScrollView
-        // uses `scrollTo({y, animated})`. Try the FlashList API first since
-        // that's the default underlying scrollable; fall back for the
-        // override-slot ScrollView case.
-        const ref = scrollViewRef.current;
-        if (ref?.scrollToOffset) {
-          ref.scrollToOffset({ offset: pending.offset, animated: false });
-        } else if (ref?.scrollTo) {
-          ref.scrollTo({ y: pending.offset, animated: false });
-        }
-        pendingRestoreRef.current = null;
-        return;
-      }
-
-      // If auto-scroll is enabled and the user hasn't opted out by scrolling
-      // up, follow streaming growth to the new bottom.
-      if (shouldFollowOutput) {
-        // Use requestAnimationFrame for smoother scrolling
-        requestAnimationFrame(() => {
-          if (shouldFollowOutputRef.current && !isUserScrolling.current) {
-            scrollToBottom(true);
-          }
-        });
-      }
-    },
-    [enabled, scrollToBottom, threadId],
-  );
-
-  // Handle layout changes
-  const handleLayout = useCallback((event: LayoutChangeEvent) => {
-    scrollViewHeight.current = event.nativeEvent.layout.height;
-  }, []);
-
-  // Auto-scroll when streaming content
-  useEffect(() => {
-    if (enabled && isStreaming) {
-      // Scroll on a short delay to ensure content has rendered
-      const timer = setTimeout(() => {
-        if (shouldFollowOutputRef.current && !isUserScrolling.current) {
-          scrollToBottom(true);
-        }
-      }, 50);
-      return () => clearTimeout(timer);
-    }
-  }, [enabled, isStreaming, lastMessageContent, scrollToBottom]);
-
-  // Auto-scroll when new message arrives
-  useEffect(() => {
-    if (enabled) {
-      // Small delay to ensure the new message has rendered
-      const timer = setTimeout(() => {
-        if (shouldFollowOutputRef.current && !isUserScrolling.current) {
-          scrollToBottom(true);
-        }
-      }, 100);
-      return () => clearTimeout(timer);
-    }
-  }, [enabled, lastMessageId, scrollToBottom]);
-
-  // Cleanup timeout on unmount
-  useEffect(() => {
-    return () => {
-      if (scrollTimeout.current) {
-        clearTimeout(scrollTimeout.current);
-      }
-    };
-  }, []);
-
-  return {
-    scrollViewRef,
-    isAtBottom,
-    scrollToBottom,
-    handleScroll,
-    handleContentSizeChange,
-    handleLayout,
-  };
-}
-
-// ============================================================================
 // Scroll To Bottom Button Component
 // ============================================================================
 
@@ -539,10 +215,19 @@ export function AjoraChatScrollToBottomButton({
 // ============================================================================
 
 interface AjoraChatScrollViewProps {
+  /** Follow new and growing content until the user scrolls away. */
   autoScroll?: boolean;
+  /** Whether a run is in progress. */
   isStreaming?: boolean;
+  /** Move each new question to the top and leave room below it for the
+   *  answer, instead of keeping the end of the list in view. */
+  anchorLatestUserMessage?: boolean;
+  /** Called after the list's own handling, for example to hide a header. */
+  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onScrollEndDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   /** The full message array. Used for FlashList virtualization (`data`)
-   *  and for streaming/last-message change detection in `useAutoScroll`. */
+   *  and to detect new questions in `useChatScroll`. */
   messages?: Message[];
   /** Per-message render function. Receives one already-deduped message
    *  plus its index and returns the cell content. The default callsite
@@ -573,9 +258,17 @@ interface AjoraChatScrollViewProps {
   renderScrollComponent?: any;
 }
 
+/** Percentages and animated values cannot be resolved here. */
+const toPoints = (value: unknown): number =>
+  typeof value === "number" ? value : 0;
+
 export function AjoraChatScrollView({
   autoScroll = true,
   isStreaming = false,
+  anchorLatestUserMessage = false,
+  onScroll,
+  onScrollBeginDrag,
+  onScrollEndDrag,
   messages = [],
   renderMessage,
   listHeaderComponent,
@@ -588,21 +281,46 @@ export function AjoraChatScrollView({
   threadId,
   renderScrollComponent,
 }: AjoraChatScrollViewProps) {
+  const contentStyle = StyleSheet.flatten(contentContainerStyle) ?? {};
+  const verticalPadding =
+    contentStyle.paddingVertical ?? contentStyle.padding ?? 0;
   const {
     scrollViewRef,
     isAtBottom,
+    bottomSpacer,
     scrollToBottom,
     handleScroll,
     handleContentSizeChange,
     handleLayout,
-  } = useAutoScroll({
+    handleFooterLayout,
+    handleSpacerLayout,
+    handleScrollBeginDrag,
+    handleScrollEndDrag,
+    handleMomentumScrollBegin,
+    handleMomentumScrollEnd,
+    handleCommitLayout,
+  } = useChatScroll({
     enabled: autoScroll,
     isStreaming,
     messages,
-    bottomThreshold: 100,
     onScrolledToTop,
     threadId,
+    anchorLatestUserMessage,
+    topInset: toPoints(contentStyle.paddingTop ?? verticalPadding),
+    bottomInset: toPoints(contentStyle.paddingBottom ?? verticalPadding),
   });
+
+  // Measured apart from the messages: an indicator, an error or suggestions
+  // must also scroll into view, and they take up some of the reserved room.
+  const footer = useMemo(
+    () => (
+      <View>
+        <View onLayout={handleFooterLayout}>{listFooterComponent}</View>
+        <View style={{ height: bottomSpacer }} onLayout={handleSpacerLayout} />
+      </View>
+    ),
+    [bottomSpacer, handleFooterLayout, handleSpacerLayout, listFooterComponent],
+  );
 
   const shouldShowButton = showScrollToBottomButton && !isAtBottom;
 
@@ -632,22 +350,37 @@ export function AjoraChatScrollView({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         ListHeaderComponent={listHeaderComponent ?? undefined}
-        ListFooterComponent={listFooterComponent ?? undefined}
+        ListFooterComponent={footer}
         contentContainerStyle={contentContainerStyle as any}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator
-        onScroll={handleScroll}
+        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          handleScroll(event);
+          onScroll?.(event);
+        }}
+        onScrollBeginDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          handleScrollBeginDrag();
+          onScrollBeginDrag?.(event);
+        }}
+        onScrollEndDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+          handleScrollEndDrag();
+          onScrollEndDrag?.(event);
+        }}
+        onMomentumScrollBegin={handleMomentumScrollBegin}
+        onMomentumScrollEnd={handleMomentumScrollEnd}
         onContentSizeChange={handleContentSizeChange}
         onLayout={handleLayout}
+        onCommitLayoutEffect={handleCommitLayout}
         scrollEventThrottle={16}
         renderScrollComponent={renderScrollComponent}
         // FlashList's chat-mode anchoring. `startRenderingFromBottom`
         // pins fresh threads to the latest message. We intentionally leave
-        // bottom autoscroll to `useAutoScroll`, which can honor a user's
+        // bottom autoscroll to `useChatScroll`, which can honor a user's
         // upward read gesture during streaming.
         maintainVisibleContentPosition={{
-          startRenderingFromBottom: true,
-          autoscrollToTopThreshold: 100,
+          // It pads short content at the top without counting the footer, so
+          // it would count reserved room twice.
+          startRenderingFromBottom: !(anchorLatestUserMessage && isStreaming),
         }}
       />
 
@@ -800,7 +533,7 @@ function AjoraChatViewInner({
   // Deduplicate messages once for the FlashList path. FlashList requires
   // unique keyExtractor outputs and streaming can briefly emit the same id
   // before settling. Dedup at this level so both `data` and the
-  // last-message-content tracking inside `useAutoScroll` see the same array.
+  // question tracking inside `useChatScroll` see the same array.
   const dedupedMessages = useMemo(() => dedupeMessagesById(messages), [messages]);
 
   // Single-message renderer used by FlashList. The hook captures the
@@ -822,12 +555,8 @@ function AjoraChatViewInner({
     userMessage: messageViewProps.userMessage,
   });
 
-  // Last message drives both the streaming flag and the thinking-indicator
-  // gate. `isStreaming` was inlined here from the top of the function so
-  // `lastMessage` only gets declared once after dedup.
+  // The last message decides whether the thinking indicator shows.
   const lastMessage = dedupedMessages[dedupedMessages.length - 1];
-  const isStreaming =
-    isRunning && lastMessage?.role === "assistant" && !!lastMessage.content;
 
   // Thinking indicator gets lifted out of `AjoraChatMessageView` and into
   // FlashList's footer so it doesn't have to live inside an unvirtualized
@@ -997,7 +726,7 @@ function AjoraChatViewInner({
   // Render the scroll view with auto-scroll capability
   const BoundScrollView = renderSlot(scrollView, AjoraChatScrollView, {
     autoScroll,
-    isStreaming,
+    isStreaming: isRunning,
     messages: dedupedMessages,
     renderMessage,
     listHeaderComponent: ListHeader,

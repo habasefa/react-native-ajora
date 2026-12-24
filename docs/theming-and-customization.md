@@ -159,7 +159,19 @@ Replace message rendering:
 ```
 
 If you replace a component, keep the props that Ajora passes through,
-especially `onSubmitMessage`, `onStop`, `isRunning`, and message data.
+especially `onSubmitMessage`, `onStop`, `isRunning`, and message data. A custom
+composer may pass `onSubmitMessage` a third argument, `restore`: a function that
+puts the unsent message back and returns `true`, or returns `false` when it
+cannot. Without it, a message that fails to send stays in the transcript with
+"Try again".
+
+Links in messages open only when they use `http`, `https`, `mailto`, or `tel`,
+because the model writes them. To support other schemes, such as your own deep
+links, handle every link in assistant messages yourself:
+
+```tsx
+<AjoraChat messageView={{ assistantMessage: { onLinkPress: openAppLink } }} />
+```
 
 ## Theme custom components
 
@@ -224,7 +236,8 @@ The uploader contract is:
 1. Resolve `{ url, key? }` after the file is available to the runtime.
 2. Call `onProgress` with values from `0` to `100`.
 3. Observe `signal` and reject with an `AbortError` when canceled.
-4. Reject with a normal `Error` for retryable failures.
+4. Reject with a normal `Error` for retryable failures. The attachment then
+   shows a retry control.
 
 Never return a local `file://` URL as the uploaded URL; remote runtimes cannot
 read the device filesystem.

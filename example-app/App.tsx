@@ -1,25 +1,30 @@
-import React, { useState } from "react";
-import { SafeAreaView, StyleSheet } from "react-native";
-import { AjoraProvider, AjoraChat } from "react-native-ajora";
+import React from "react";
+import { StyleSheet } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { AjoraChat, AjoraProvider, AjoraThemeProvider } from "react-native-ajora";
 
 const RUNTIME_URL =
   process.env.EXPO_PUBLIC_RUNTIME_URL ?? "http://localhost:3000/api/copilotkit";
 
 export default function App() {
-  const [threadId] = useState<string | undefined>(undefined);
-
   return (
-    <SafeAreaView style={styles.container}>
-      <AjoraProvider runtimeUrl={RUNTIME_URL} useSingleEndpoint>
-        <AjoraChat agentId="default" threadId={threadId} />
-      </AjoraProvider>
-    </SafeAreaView>
+    <GestureHandlerRootView style={styles.root}>
+      <SafeAreaProvider>
+        <AjoraProvider runtimeUrl={RUNTIME_URL} useSingleEndpoint>
+          <AjoraThemeProvider>
+            <SafeAreaView style={styles.root}>
+              <AjoraChat agentId="default" />
+            </SafeAreaView>
+          </AjoraThemeProvider>
+        </AjoraProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
-    backgroundColor: "#fff",
   },
 });

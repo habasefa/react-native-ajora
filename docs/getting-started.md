@@ -29,12 +29,17 @@ SDK:
 
 ```bash
 npx expo install \
-  expo react-native-reanimated react-native-keyboard-controller \
-  react-native-svg react-native-gesture-handler react-native-safe-area-context \
+  expo react-dom react-native-reanimated react-native-worklets \
+  react-native-keyboard-controller react-native-svg \
+  react-native-gesture-handler react-native-safe-area-context \
   @gorhom/bottom-sheet @shopify/flash-list moti \
   expo-clipboard expo-document-picker expo-file-system expo-image-picker \
   expo-linear-gradient expo-linking @expo/react-native-action-sheet
 ```
+
+`react-dom` is not used on the device. It is a peer dependency of a library
+that Moti uses, and installing the version that matches your React stops npm
+from adding a second copy of React, which would fail with "Invalid hook call".
 
 Install the icon families imported by the bundled UI:
 
@@ -62,7 +67,8 @@ Do not mix React Native versions inside one app. Run `npx expo install
 ### Optional packages
 
 `react-native-streamdown` and `react-native-enriched-markdown` are optional
-rich-content integrations. The base chat UI does not require either package.
+rich-content integrations. Without `react-native-enriched-markdown`, messages
+show as plain text; links are not tappable.
 Expo Haptics is also optional; Ajora enables haptics only when explicitly
 requested through provider preferences.
 
@@ -115,23 +121,19 @@ Go. Re-run `prebuild` after changing plugins or native configuration.
 
 ## 3. Configure Reanimated
 
-Follow the setup for the Reanimated version selected by Expo. For the
-Reanimated 3 template used by this repository, add its Babel plugin last:
+Expo projects need no Babel changes: `babel-preset-expo` adds the right plugin
+for the installed Reanimated version. Do not add it a second time.
+
+In a bare React Native project, add the plugin last in `babel.config.js`. It is
+`react-native-worklets/plugin` for Reanimated 4 and
+`react-native-reanimated/plugin` for Reanimated 3; never add both:
 
 ```js
-module.exports = function (api) {
-  api.cache(true);
-
-  return {
-    presets: ["babel-preset-expo"],
-    plugins: ["react-native-reanimated/plugin"],
-  };
+module.exports = {
+  presets: ["module:@react-native/babel-preset"],
+  plugins: ["react-native-worklets/plugin"],
 };
 ```
-
-If your project uses the Reanimated version whose installer requires the
-worklets plugin instead, follow the official Reanimated migration guide. Do
-not add both plugins.
 
 ## 4. Put the app inside the required roots
 
@@ -167,6 +169,12 @@ export default function Root() {
   );
 }
 ```
+
+Ajora brings the other providers it needs. `AjoraChat`, `AjoraPopup`,
+`AjoraSidebar`, and `AjoraChatView` include the keyboard provider, and they
+include a `BottomSheetModalProvider` for their sheets when your app has none.
+If your app already has one from `@gorhom/bottom-sheet`, Ajora uses it. Add one
+yourself only when you render `AjoraChatInput` or one of the sheets on its own.
 
 Never put an empty string in `runtimeUrl`. Read and validate environment
 configuration before constructing the provider.

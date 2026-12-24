@@ -51,12 +51,17 @@ versions with Expo's installer:
 
 ```bash
 npx expo install \
-  expo react-native-reanimated react-native-keyboard-controller \
-  react-native-svg react-native-gesture-handler react-native-safe-area-context \
+  expo react-dom react-native-reanimated react-native-worklets \
+  react-native-keyboard-controller react-native-svg \
+  react-native-gesture-handler react-native-safe-area-context \
   @gorhom/bottom-sheet @shopify/flash-list moti \
   expo-clipboard expo-document-picker expo-file-system expo-image-picker \
   expo-linear-gradient expo-linking @expo/react-native-action-sheet
 ```
+
+`react-dom` is not used on the device. It is a peer dependency of a library
+that Moti uses, and installing the version that matches your React stops npm
+from adding a second copy of React, which would fail with "Invalid hook call".
 
 Install the bundled vector-icon families used by the default components:
 
@@ -121,6 +126,10 @@ export default function App() {
   );
 }
 ```
+
+`GestureHandlerRootView` and `SafeAreaProvider` are required. Expo configures the
+Babel plugin for Reanimated, and Ajora brings the keyboard and bottom-sheet
+providers itself.
 
 Your runtime must expose an agent with the matching `agentId`. Use a URL that
 is reachable from the device: `localhost` works on an iOS Simulator, but not

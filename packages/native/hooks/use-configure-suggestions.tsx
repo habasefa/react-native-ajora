@@ -85,7 +85,9 @@ export function useConfigureSuggestions(
 
     normalizationCacheRef.current = { serialized, config: built };
     return { normalizedConfig: built, serializedConfig: serialized };
-  }, [config, resolvedConsumerAgentId, ...extraDeps]);
+    // The caller lists what its config depends on.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config, ...extraDeps]);
 
   const latestConfigRef = useRef<SuggestionsConfig | null>(null);
   latestConfigRef.current = normalizedConfig;
@@ -156,6 +158,7 @@ export function useConfigureSuggestions(
       return;
     }
     requestReload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [extraDeps.length, normalizedConfig, requestReload, ...extraDeps]);
 }
 

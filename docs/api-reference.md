@@ -57,7 +57,7 @@ history, renders suggestions, submits turns, and manages draft and error state.
 | Prop                    | Type                                  | Default          | Description                          |
 | ----------------------- | ------------------------------------- | ---------------- | ------------------------------------ |
 | `agentId`               | `string`                              | `"default"`      | Runtime agent to use                 |
-| `modelId`               | `string`                              | runtime fallback | Model ID for runs and suggestions    |
+| `modelId`               | `string`                              | runtime fallback | Model ID for runs                    |
 | `threadId`              | `string`                              | generated UUID   | Persisted conversation ID            |
 | `labels`                | `Partial<AjoraChatLabels>`            | English defaults | UI and accessibility copy            |
 | `starterSuggestions`    | `Suggestion[]`                        | —                | Suggestions for the empty state      |
@@ -265,10 +265,7 @@ while the tool is executing, and the `toolCallId` it belongs to.
 ### `useSuggestions`
 
 ```ts
-useSuggestions(options?: {
-  agentId?: string;
-  modelId?: string;
-}): {
+useSuggestions(options?: { agentId?: string }): {
   suggestions: Suggestion[];
   reloadSuggestions: () => void;
   clearSuggestions: () => void;

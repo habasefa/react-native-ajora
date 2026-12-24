@@ -2,7 +2,6 @@
 import React, { useCallback, useMemo } from "react";
 import {
   View,
-  ScrollView,
   StyleProp,
   ViewStyle,
   StyleSheet,
@@ -23,9 +22,7 @@ import { WithSlots, renderSlot } from "../../lib/slots";
 import AjoraChatInput, { AjoraChatInputProps } from "./AjoraChatInput";
 import { Suggestion } from "../../../core";
 import { AssistantMessage, Message } from "@ag-ui/core";
-import AjoraChatSuggestionView, {
-  AjoraChatSuggestionViewProps,
-} from "./AjoraChatSuggestionView";
+import AjoraChatSuggestionView, {} from "./AjoraChatSuggestionView";
 import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
   dedupeMessagesById,

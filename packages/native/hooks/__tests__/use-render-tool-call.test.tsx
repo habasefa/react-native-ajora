@@ -36,7 +36,7 @@ describe("useRenderToolCall", () => {
 
   beforeEach(() => {
     renderToolCallsRef = [];
-    subscribeMock = vi.fn((handlers: any) => {
+    subscribeMock = vi.fn(() => {
       return { unsubscribe: vi.fn() };
     });
 
@@ -58,14 +58,11 @@ describe("useRenderToolCall", () => {
     vi.clearAllMocks();
   });
 
-  let hookResult: ReturnType<typeof useRenderToolCall>;
-
   const TestComponent: React.FC<{
     toolCall: any;
     toolMessage?: any;
   }> = ({ toolCall, toolMessage }) => {
     const renderToolCall = useRenderToolCall();
-    hookResult = renderToolCall;
 
     const rendered = renderToolCall({ toolCall, toolMessage });
     return <div data-testid="wrapper">{rendered}</div>;

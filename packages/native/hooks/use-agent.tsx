@@ -116,6 +116,8 @@ export function useAgent({ agentId, updates }: UseAgentProps = {}) {
           : "No agents registered.") +
         " Verify your runtime /info and/or agents__unsafe_dev_only.",
     );
+    // `ajora` is one mutable object: the other values say when to read it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     agentId,
     agentKeys,

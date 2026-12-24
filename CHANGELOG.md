@@ -24,6 +24,16 @@ project follows semantic versioning where practical during the pre-1.0 period.
   calls stay.
 - `react-native-gesture-handler` and `react-native-safe-area-context` are
   declared peer dependencies. The installation guide already listed both.
+- `expo-haptics` is declared as an optional peer dependency.
+- Tests are no longer part of the published package.
+
+### Removed
+
+- 13 dependencies that no code used, among them `ai`, `@google/genai`,
+  `@modelcontextprotocol/sdk` and two packages with native code.
+- Options that never had an effect: `agentTypes`, `selectedAgentType` and
+  `onAgentTypeChange` on `AjoraChatInput`, `icons` on `AttachmentSheet` and
+  `modelId` on `useSuggestions`.
 
 ### Fixed
 

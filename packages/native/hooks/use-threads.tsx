@@ -74,7 +74,6 @@ export function useThreads({
   const fetchPage = useCallback(
     async (
       pageCursor: string | undefined,
-      mode: "initial" | "more",
     ): Promise<ListThreadsResponse | null> => {
       const controller = new AbortController();
       abortRef.current = controller;
@@ -104,7 +103,7 @@ export function useThreads({
     setIsLoading(true);
     setError(null);
     try {
-      const response = await fetchPage(undefined, "initial");
+      const response = await fetchPage(undefined);
       if (!response) return;
       setThreads(response.threads);
       setCursor(response.nextCursor);
@@ -134,7 +133,7 @@ export function useThreads({
     setIsLoadingMore(true);
     setError(null);
     try {
-      const response = await fetchPage(cursor, "more");
+      const response = await fetchPage(cursor);
       if (!response) return;
       setThreads((prev) => [...prev, ...response.threads]);
       setCursor(response.nextCursor);

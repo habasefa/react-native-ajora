@@ -80,11 +80,10 @@ export function useAttachmentUploader(
   const uploadFnRef = useRef<UploadAttachmentFn | undefined>(uploadAttachment);
   uploadFnRef.current = uploadAttachment;
 
-  // Resolve limits once per render; used only inside add() where we need the
-  // current values. Spread against defaults so consumer overrides can be partial.
-  const resolvedLimits = {
+  // Consumer overrides can be partial.
+  const { maxAttachments, maxFileSizeBytes, allowedMimeTypes } = {
     ...DEFAULT_ATTACHMENT_LIMITS,
-    ...(limits ?? {}),
+    ...limits,
   };
 
   const startUpload = useCallback((file: FileAttachment) => {
@@ -175,9 +174,6 @@ export function useAttachmentUploader(
       const accepted: FileAttachment[] = [];
       const rejected: AttachmentAddResult["rejected"] = [];
 
-      const { maxAttachments, maxFileSizeBytes, allowedMimeTypes } =
-        resolvedLimits;
-
       const remainingCapacity = Math.max(
         0,
         maxAttachments - attachments.length,
@@ -224,9 +220,9 @@ export function useAttachmentUploader(
     },
     [
       attachments.length,
-      resolvedLimits.maxAttachments,
-      resolvedLimits.maxFileSizeBytes,
-      resolvedLimits.allowedMimeTypes,
+      maxAttachments,
+      maxFileSizeBytes,
+      allowedMimeTypes,
       startUpload,
     ],
   );

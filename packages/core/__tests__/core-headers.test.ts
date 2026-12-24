@@ -87,14 +87,14 @@ describe("AjoraCore headers", () => {
         super({ url: "https://runtime.example" });
       }
 
-      async connectAgent(...args: Parameters<HttpAgent["connectAgent"]>) {
+      async connectAgent(..._args: Parameters<HttpAgent["connectAgent"]>) {
         recorded.push({ ...this.headers });
         return Promise.resolve({ newMessages: [] }) as unknown as ReturnType<
           HttpAgent["connectAgent"]
         >;
       }
 
-      async runAgent(...args: Parameters<HttpAgent["runAgent"]>) {
+      async runAgent(..._args: Parameters<HttpAgent["runAgent"]>) {
         recorded.push({ ...this.headers });
         return Promise.resolve({ newMessages: [] }) as unknown as ReturnType<
           HttpAgent["runAgent"]
@@ -195,7 +195,7 @@ describe("AjoraCore headers", () => {
         super({ url: "https://runtime.example" });
       }
 
-      async runAgent(...args: Parameters<HttpAgent["runAgent"]>) {
+      async runAgent(..._args: Parameters<HttpAgent["runAgent"]>) {
         recorded.push({ ...this.headers });
         return Promise.resolve({ newMessages: [] }) as unknown as ReturnType<
           HttpAgent["runAgent"]

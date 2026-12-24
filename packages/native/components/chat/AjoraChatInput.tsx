@@ -6,8 +6,7 @@ import React, {
   useMemo,
   forwardRef,
   useImperativeHandle,
-  FC,
-} from "react";
+  } from "react";
 import {
   View,
   TextInput as RNTextInput,
@@ -43,7 +42,6 @@ import Feather, {
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import {
   useAjoraChatConfiguration,
-  AjoraChatLabels,
   AjoraChatDefaultLabels,
 } from "../../providers/AjoraChatConfigurationProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
@@ -62,7 +60,6 @@ import {
 import { useAjora } from "../../providers/AjoraProvider";
 import { useAttachmentUploader } from "../../hooks/use-attachment-uploader";
 import {
-  SuggestionsProvidedProps,
   TriggersConfig,
   useMentions,
 } from "react-native-controlled-mentions";
@@ -80,7 +77,7 @@ export type AjoraChatInputMode = "input" | "transcribe" | "processing";
 /**
  * Attachment preview item
  */
-export interface AttachmentPreviewItem extends FileAttachment {}
+export type AttachmentPreviewItem = FileAttachment;
 
 /**
  * Agent type option for selection
@@ -176,12 +173,6 @@ export interface AjoraChatInputProps {
   testID?: string;
   /** Whether to use dark mode */
   darkMode?: boolean;
-  /** Agent type options */
-  agentTypes?: AgentTypeOption[];
-  /** Currently selected agent type ID */
-  selectedAgentType?: string;
-  /** Callback when agent type changes */
-  onAgentTypeChange?: (agentType: AgentTypeOption) => void;
   /** Show agent type selector */
   showAgentSelector?: boolean;
   /** List of suggestions for mentions */
@@ -916,9 +907,6 @@ const AjoraChatInputComponent = forwardRef<
     maxLines = 5,
     placeholder,
     testID = "ajora-chat-input",
-    agentTypes,
-    selectedAgentType,
-    onAgentTypeChange,
     showAgentSelector = true,
     showAddButton = true,
     onAddPress,
@@ -959,9 +947,6 @@ const AjoraChatInputComponent = forwardRef<
   const isControlled = value !== undefined;
   const isModelControlled = selectedModelId !== undefined;
   const [internalValue, setInternalValue] = useState<string>(() => value ?? "");
-  const [internalAgentType, setInternalAgentType] = useState(
-    selectedAgentType ?? agentTypes?.[0]?.id,
-  );
   // Default to the first model if no selectedModelId provided
   const defaultModelId = models?.[0]?.id ?? "";
   const [internalModelId, setInternalModelId] = useState<string>(
@@ -1037,15 +1022,13 @@ const AjoraChatInputComponent = forwardRef<
     !uploader.hasErrors;
   const canStop = !!onStop;
   const maxHeight = Math.min(maxLines * LINE_HEIGHT + 20, INPUT_MAX_HEIGHT);
-  const currentAgentType = selectedAgentType ?? internalAgentType;
 
   // Model selection - single source of truth
-  const modelsList: ModelOption[] = models ?? [];
   const resolvedModelId = isModelControlled ? selectedModelId : internalModelId;
   const selectedModel = useMemo(() => {
-    if (!resolvedModelId || modelsList.length === 0) return null;
-    return modelsList.find((m) => m.id === resolvedModelId) ?? null;
-  }, [resolvedModelId, modelsList]);
+    if (!resolvedModelId) return null;
+    return models?.find((m) => m.id === resolvedModelId) ?? null;
+  }, [resolvedModelId, models]);
 
   // ========================================================================
   // Effects
@@ -1181,16 +1164,6 @@ const AjoraChatInputComponent = forwardRef<
       }
     },
     [isProcessing, handleSend, handleStop],
-  );
-
-  const handleAgentTypeChange = useCallback(
-    (option: AgentTypeOption) => {
-      if (!selectedAgentType) {
-        setInternalAgentType(option.id);
-      }
-      onAgentTypeChange?.(option);
-    },
-    [selectedAgentType, onAgentTypeChange],
   );
 
   // ========================================================================
@@ -1569,7 +1542,7 @@ const AjoraChatInputComponent = forwardRef<
                 agents.length > 0 &&
                 settingsButtonElement}
               {showAgentSelector &&
-                modelsList.length > 0 &&
+                (models ?? []).length > 0 &&
                 agentSelectorElement}
             </View>
 
@@ -1605,7 +1578,7 @@ const AjoraChatInputComponent = forwardRef<
         ref={modelsSheetRef}
         selectedModelId={resolvedModelId}
         onSelect={handleModelSelect}
-        models={modelsList}
+        models={models}
         testID={`${testID}-models-sheet`}
       />
     </>

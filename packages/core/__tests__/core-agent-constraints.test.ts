@@ -1,6 +1,5 @@
 import { AjoraCore } from "../core";
 import { FrontendTool } from "../types";
-import { MockAgent, createAssistantMessage } from "./test-utils";
 
 describe("AjoraCore - Agent Constraints", () => {
   it("should add tool with agentId", () => {

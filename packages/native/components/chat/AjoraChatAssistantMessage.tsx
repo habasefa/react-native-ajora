@@ -5,8 +5,7 @@ import {
   Pressable,
   StyleProp,
   ViewStyle,
-  TextStyle,
-} from "react-native";
+  } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import Ionicons, {
   type IoniconsIconName,
@@ -208,8 +207,6 @@ export function AjoraChatAssistantMessage({
   // Configuration
   // ========================================================================
 
-  const config = useAjoraChatConfiguration();
-  const labels = config?.labels ?? AjoraChatDefaultLabels;
 
   // Haptics — no-ops unless the consumer opted in via AjoraProvider.
   const { impactLight, impactMedium, notifySuccess, notifyError } =

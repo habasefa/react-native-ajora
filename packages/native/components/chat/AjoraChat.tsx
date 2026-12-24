@@ -198,7 +198,6 @@ export function AjoraChat({
     isLoading: isSuggestionsLoading,
   } = useSuggestions({
     agentId: resolvedAgentId,
-    modelId: resolvedModelId,
   });
 
   const {
@@ -394,6 +393,7 @@ export function AjoraChat({
   // their rejection as the user's doing: fetch implementations reject an
   // aborted request with different errors, so the error itself cannot tell.
   const pendingRunsRef = useRef(new Set<object>());
+  const { onSendError } = props;
 
   const runCurrentAgent = useCallback(
     async (onFailure?: () => void) => {
@@ -416,14 +416,14 @@ export function AjoraChat({
         console.error("AjoraChat: runAgent failed", err);
         onFailure?.();
         setError(parseAjoraError(err));
-        props.onSendError?.(err);
+        onSendError?.(err);
       } finally {
         errorSubscription.unsubscribe();
         pendingRunsRef.current.delete(run);
         setIsSending(pendingRunsRef.current.size > 0);
       }
     },
-    [agent, ajora, props.onSendError, resolvedModelId, parseAjoraError],
+    [agent, ajora, onSendError, resolvedModelId, parseAjoraError],
   );
 
   const activeThreadIdRef = useRef(resolvedThreadId);
@@ -469,7 +469,13 @@ export function AjoraChat({
       });
       runSubscription.unsubscribe();
     },
-    [agent, runCurrentAgent, consumerControlsInput, resolvedThreadId],
+    [
+      agent,
+      clearError,
+      runCurrentAgent,
+      consumerControlsInput,
+      resolvedThreadId,
+    ],
   );
 
   const handleSelectSuggestion = useCallback(
@@ -483,7 +489,7 @@ export function AjoraChat({
 
       await runCurrentAgent();
     },
-    [agent, runCurrentAgent],
+    [agent, clearError, runCurrentAgent],
   );
 
   const stopCurrentRun = useCallback(() => {
@@ -520,7 +526,7 @@ export function AjoraChat({
 
       await runCurrentAgent();
     },
-    [agent, runCurrentAgent],
+    [agent, clearError, runCurrentAgent],
   );
 
   const handleRetryError = useCallback(async () => {

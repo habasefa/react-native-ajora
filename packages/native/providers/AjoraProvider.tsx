@@ -141,6 +141,8 @@ function useStableArrayProp<T>(
     ) {
       console.error(warningMessage);
     }
+    // `isMeaningfulChange` is written inline and never changes its meaning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, warningMessage]);
 
   return value;
@@ -282,6 +284,8 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     });
 
     return ajora;
+    // The effect below applies the other props to the existing core.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     allTools,
     allRenderToolCalls,
@@ -369,7 +373,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     ajora.setHeaders(headers);
     ajora.setProperties(properties);
     ajora.setAgents__unsafe_dev_only(agents);
-  }, [chatApiEndpoint, headers, properties, agents, useSingleEndpoint]);
+  }, [ajora, chatApiEndpoint, headers, properties, agents, useSingleEndpoint]);
 
   // Stops the core's background connection retries. When StrictMode replays the
   // effects, the setRuntimeUrl call above resumes them.
@@ -380,12 +384,11 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   // Resolve once per change of the individual fields rather than per
   // `preferences` object identity — callers commonly pass an inline
   // `{{ hapticsEnabled }}` literal, which is a new reference every render.
+  const hapticsEnabled =
+    preferences?.hapticsEnabled ?? DEFAULT_AJORA_PREFERENCES.hapticsEnabled;
   const resolvedPreferences = useMemo<AjoraRuntimePreferences>(
-    () => ({
-      ...DEFAULT_AJORA_PREFERENCES,
-      ...(preferences ?? {}),
-    }),
-    [preferences?.hapticsEnabled],
+    () => ({ hapticsEnabled }),
+    [hapticsEnabled],
   );
 
   const contextValue = useMemo<AjoraContextValue>(

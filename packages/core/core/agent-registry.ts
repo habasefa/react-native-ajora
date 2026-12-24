@@ -3,7 +3,6 @@ import {
   logger,
   RuntimeInfo,
   RuntimeModelInfo,
-  AgentDescription,
 } from "../../shared";
 import { ProxiedAjoraRuntimeAgent } from "../agent";
 import type { AjoraCore } from "./core";

@@ -55,5 +55,6 @@ export function useFrontendTool<
     };
     // Depend on stable keys by default and allow callers to opt into
     // additional dependencies for dynamic tool configuration.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool.name, ajora, extraDeps.length, ...extraDeps]);
 }

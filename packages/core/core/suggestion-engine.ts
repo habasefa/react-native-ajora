@@ -1,4 +1,4 @@
-import { AbstractAgent, Message, Tool, Context } from "@ag-ui/client";
+import { AbstractAgent, Message, Tool } from "@ag-ui/client";
 import { randomUUID, partialJSONParse } from "../../shared";
 import type { AjoraCoreFriendsAccess } from "./core-types";
 import {

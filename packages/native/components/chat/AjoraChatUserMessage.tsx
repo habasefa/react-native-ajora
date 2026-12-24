@@ -9,8 +9,7 @@ import {
   Pressable,
   StyleProp,
   ViewStyle,
-  TextStyle,
-} from "react-native";
+  } from "react-native";
 import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,

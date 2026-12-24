@@ -9,7 +9,7 @@ import { defineToolCallRenderer } from "../../lib/define-tool-call-renderer";
  */
 export const WildcardToolCallRender = defineToolCallRenderer({
   name: "*",
-  render: ({ args, result, name, status }) => {
+  render: function WildcardToolCall({ args, result, name, status }) {
     const [isExpanded, setIsExpanded] = React.useState(false);
 
     const isActive = status === "inProgress" || status === "executing";

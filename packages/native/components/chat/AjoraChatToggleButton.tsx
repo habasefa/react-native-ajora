@@ -1,7 +1,6 @@
 // @ts-nocheck
 import * as React from "react";
 import {
-  View,
   Pressable,
   StyleSheet,
   StyleProp,
@@ -54,7 +53,7 @@ export const AjoraChatToggleButton = React.forwardRef<
       tension: 50,
       friction: 7,
     }).start();
-  }, [isOpen]);
+  }, [isOpen, rotation]);
 
   const handlePress = () => {
     if (disabled) return;

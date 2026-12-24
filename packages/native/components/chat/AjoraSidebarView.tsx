@@ -115,8 +115,9 @@ export function AjoraSidebarView({
   // mounted under <BottomSheet> below.
   const bottomSheetScrollable = useBottomSheetScrollableCreator();
 
+  const consumerScrollView = (props as AjoraChatViewProps).scrollView;
   const scrollViewSlot = useMemo(() => {
-    const userSlot = (props as AjoraChatViewProps).scrollView;
+    const userSlot = consumerScrollView;
     // No consumer override — inject our BottomSheet-aware scroller.
     if (userSlot === undefined || userSlot === null) {
       return { renderScrollComponent: bottomSheetScrollable };
@@ -129,7 +130,7 @@ export function AjoraSidebarView({
     // Full component/string override — respect it. The consumer is on the
     // hook for BottomSheet compatibility.
     return userSlot;
-  }, [bottomSheetScrollable, (props as AjoraChatViewProps).scrollView]);
+  }, [bottomSheetScrollable, consumerScrollView]);
 
   // Sync configuration state → sheet
   useEffect(() => {

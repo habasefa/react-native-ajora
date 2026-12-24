@@ -42,7 +42,7 @@ describe("useHumanInTheLoop", () => {
 
   describe("tool registration", () => {
     it("registers a tool with a promise-based handler via useFrontendTool", () => {
-      const RenderComp = (props: any) => <div>HITL</div>;
+      const RenderComp = () => <div>HITL</div>;
 
       const TestComponent: React.FC = () => {
         useHumanInTheLoop({
@@ -65,7 +65,7 @@ describe("useHumanInTheLoop", () => {
     });
 
     it("registered handler creates a pending promise", async () => {
-      const RenderComp = (props: any) => <div>HITL</div>;
+      const RenderComp = () => <div>HITL</div>;
 
       const TestComponent: React.FC = () => {
         useHumanInTheLoop({
@@ -90,7 +90,7 @@ describe("useHumanInTheLoop", () => {
 
   describe("render registration", () => {
     it("registers a render function via setRenderToolCalls", () => {
-      const RenderComp = (props: any) => <div>Rendered</div>;
+      const RenderComp = () => <div>Rendered</div>;
 
       const TestComponent: React.FC = () => {
         useHumanInTheLoop({
@@ -115,7 +115,7 @@ describe("useHumanInTheLoop", () => {
 
   describe("cleanup on unmount", () => {
     it("removes tool and renderer on unmount", () => {
-      const RenderComp = (props: any) => <div>HITL</div>;
+      const RenderComp = () => <div>HITL</div>;
 
       const TestComponent: React.FC = () => {
         useHumanInTheLoop({
@@ -259,7 +259,7 @@ describe("useHumanInTheLoop", () => {
 
   describe("agent-scoped HITL", () => {
     it("registers tool with agentId", () => {
-      const RenderComp = (props: any) => <div>Agent HITL</div>;
+      const RenderComp = () => <div>Agent HITL</div>;
 
       const TestComponent: React.FC = () => {
         useHumanInTheLoop({
@@ -282,7 +282,7 @@ describe("useHumanInTheLoop", () => {
     });
 
     it("removes agent-scoped tool on unmount", () => {
-      const RenderComp = (props: any) => <div>Agent HITL</div>;
+      const RenderComp = () => <div>Agent HITL</div>;
 
       const TestComponent: React.FC = () => {
         useHumanInTheLoop({

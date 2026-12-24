@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from "react";
-import { render, waitFor, cleanup, renderHook } from "@testing-library/react";
+import { act, render, waitFor, cleanup, renderHook } from "@testing-library/react";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { z } from "zod";
 import type { ReactFrontendTool } from "../../types";
@@ -15,10 +15,14 @@ import type { ReactHumanInTheLoop } from "../../types";
 const {
   MockAjoraCoreReact,
   mockSubscribe,
+  mockRetryRuntimeConnection,
+  coreCalls,
   getLastConstructorArgs,
   resetLastConstructorArgs,
 } = vi.hoisted(() => {
   const _mockSubscribe = vi.fn(() => ({ unsubscribe: vi.fn() }));
+  const _retryRuntimeConnection = vi.fn(async () => {});
+  const _coreCalls: string[] = [];
   let _lastArgs: Record<string, unknown> | null = null;
 
   class _MockAjoraCoreReact {
@@ -32,7 +36,8 @@ const {
     }
 
     subscribe = _mockSubscribe;
-    setRuntimeUrl = vi.fn();
+    setRuntimeUrl = vi.fn(() => void _coreCalls.push("setRuntimeUrl"));
+    dispose = vi.fn(() => void _coreCalls.push("dispose"));
     setRuntimeTransport = vi.fn();
     setHeaders = vi.fn();
     setProperties = vi.fn();
@@ -41,11 +46,14 @@ const {
     removeTool = vi.fn();
     getTool = vi.fn(() => undefined);
     setRenderToolCalls = vi.fn();
+    retryRuntimeConnection = _retryRuntimeConnection;
   }
 
   return {
     MockAjoraCoreReact: _MockAjoraCoreReact,
     mockSubscribe: _mockSubscribe,
+    mockRetryRuntimeConnection: _retryRuntimeConnection,
+    coreCalls: _coreCalls,
     getLastConstructorArgs: () => _lastArgs,
     resetLastConstructorArgs: () => { _lastArgs = null; },
   };
@@ -53,6 +61,16 @@ const {
 
 vi.mock("../../lib/react-core", () => ({
   AjoraCoreReact: MockAjoraCoreReact,
+}));
+
+const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
+vi.mock("react-native", () => ({
+  AppState: {
+    addEventListener: (_type: string, listener: (state: string) => void) => {
+      appStateListeners.add(listener);
+      return { remove: () => appStateListeners.delete(listener) };
+    },
+  },
 }));
 
 vi.mock("@ag-ui/client", () => ({
@@ -119,6 +137,66 @@ describe("AjoraProvider", () => {
 
       expect(result.current.executingToolCallIds).toBeDefined();
       expect(result.current.executingToolCallIds.size).toBe(0);
+    });
+  });
+
+  describe("Returning to the foreground", () => {
+    it("retries the runtime connection until unmounted", () => {
+      const { unmount } = render(
+        <AjoraProvider runtimeUrl='http://localhost:3000'>
+          <span />
+        </AjoraProvider>,
+      );
+      const setAppState = (state: string) =>
+        act(() => appStateListeners.forEach((listener) => listener(state)));
+
+      setAppState("background");
+      expect(mockRetryRuntimeConnection).not.toHaveBeenCalled();
+      setAppState("active");
+      expect(mockRetryRuntimeConnection).toHaveBeenCalledTimes(1);
+
+      unmount();
+      expect(appStateListeners.size).toBe(0);
+    });
+  });
+
+  describe("Core lifetime", () => {
+    beforeEach(() => {
+      coreCalls.length = 0;
+    });
+
+    it("disposes the core on unmount", () => {
+      const { unmount } = render(
+        <AjoraProvider runtimeUrl='http://localhost:3000'>
+          <span />
+        </AjoraProvider>,
+      );
+      expect(coreCalls).toEqual(["setRuntimeUrl"]);
+
+      unmount();
+      expect(coreCalls).toEqual(["setRuntimeUrl", "dispose"]);
+    });
+
+    it("resumes the core after StrictMode's simulated unmount", () => {
+      render(
+        <React.StrictMode>
+          <AjoraProvider runtimeUrl='http://localhost:3000'>
+            <span />
+          </AjoraProvider>
+        </React.StrictMode>,
+      );
+
+      expect(coreCalls).toEqual(["setRuntimeUrl", "dispose", "setRuntimeUrl"]);
+    });
+
+    it("passes maxFollowUpRuns to the core", () => {
+      render(
+        <AjoraProvider runtimeUrl='http://localhost:3000' maxFollowUpRuns={3}>
+          <span />
+        </AjoraProvider>,
+      );
+
+      expect(getLastConstructorArgs()?.maxFollowUpRuns).toBe(3);
     });
   });
 

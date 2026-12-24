@@ -146,7 +146,7 @@ export async function requestCameraPermission(): Promise<boolean> {
         [
           {
             text: "Open Settings",
-            onPress: () => Linking.openURL("app-settings:"),
+            onPress: () => Linking.openSettings(),
           },
           { text: "Cancel", style: "cancel" },
         ],
@@ -173,7 +173,7 @@ export async function requestMediaLibraryPermission(): Promise<boolean> {
         [
           {
             text: "Open Settings",
-            onPress: () => Linking.openURL("app-settings:"),
+            onPress: () => Linking.openSettings(),
           },
           { text: "Cancel", style: "cancel" },
         ],

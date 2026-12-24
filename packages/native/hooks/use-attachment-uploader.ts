@@ -22,6 +22,8 @@ export interface UseAttachmentUploaderResult {
   remove: (id: string) => void;
   retry: (id: string) => void;
   clear: () => void;
+  /** Puts already uploaded attachments back, e.g. after a failed send. */
+  restore: (files: FileAttachment[]) => void;
   /** No attachments, or every attachment is terminal "uploaded". */
   allSettled: boolean;
   /** Any attachment currently uploading. Send button should be disabled. */
@@ -66,6 +68,10 @@ export function useAttachmentUploader(
   const { uploadAttachment, limits } = options;
 
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
+  // Lets retry() read the current list outside of a state updater: React may
+  // defer updaters, so values assigned inside one are not available after it.
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
   const controllers = useRef<Map<string, AbortController>>(new Map());
   const lastProgressAt = useRef<Map<string, number>>(new Map());
 
@@ -237,30 +243,18 @@ export function useAttachmentUploader(
 
   const retry = useCallback(
     (id: string) => {
-      let target: FileAttachment | undefined;
-      setAttachments((prev) => {
-        const found = prev.find((a) => a.id === id);
-        if (!found || found.uploadState !== "error") return prev;
-        target = found;
-        return prev.map((a) =>
-          a.id === id
-            ? {
-                ...a,
-                uploadState: "uploading",
-                uploadProgress: 0,
-                uploadError: undefined,
-              }
-            : a,
-        );
-      });
-      if (target) {
-        // Defer so the state update commits before the upload callback fires.
-        queueMicrotask(() => {
-          // Re-fetch — the previous closure may be stale if remove() ran.
-          if (controllers.current.has(id)) return;
-          startUpload(target as FileAttachment);
-        });
+      const failed = attachmentsRef.current.find((a) => a.id === id);
+      if (failed?.uploadState !== "error" || controllers.current.has(id)) {
+        return;
       }
+      const target: FileAttachment = {
+        ...failed,
+        uploadState: "uploading",
+        uploadProgress: 0,
+        uploadError: undefined,
+      };
+      setAttachments((prev) => prev.map((a) => (a.id === id ? target : a)));
+      startUpload(target);
     },
     [startUpload],
   );
@@ -272,6 +266,13 @@ export function useAttachmentUploader(
     controllers.current.clear();
     lastProgressAt.current.clear();
     setAttachments([]);
+  }, []);
+
+  const restore = useCallback((files: FileAttachment[]) => {
+    setAttachments((prev) => {
+      const present = new Set(prev.map((a) => a.id));
+      return [...files.filter((f) => !present.has(f.id)), ...prev];
+    });
   }, []);
 
   useEffect(() => {
@@ -296,6 +297,7 @@ export function useAttachmentUploader(
     remove,
     retry,
     clear,
+    restore,
     allSettled,
     isUploading,
     hasErrors,

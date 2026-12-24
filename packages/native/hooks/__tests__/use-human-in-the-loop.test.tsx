@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from "react";
-import { render, cleanup, act } from "@testing-library/react";
+import { render, cleanup, act, fireEvent } from "@testing-library/react";
 import { useHumanInTheLoop } from "../use-human-in-the-loop";
 import { useAjora } from "../../providers/AjoraProvider";
 
@@ -146,6 +146,114 @@ describe("useHumanInTheLoop", () => {
       expect(
         filtered.find((rc: any) => rc.name === "cleanupHitl"),
       ).toBeUndefined();
+    });
+  });
+
+  describe("answering", () => {
+    const CANCELLED = /did not answer.*do not assume/i;
+    const Card = ({ respond }: any) => (
+      <button onClick={() => respond("approved")}>approve</button>
+    );
+    const Host: React.FC = () => {
+      useHumanInTheLoop({ name: "approve", description: "", render: Card });
+      return null;
+    };
+    const registered = () => addToolMock.mock.lastCall![0];
+    const start = (id: string, signal?: AbortSignal): Promise<unknown> =>
+      registered().handler(
+        {},
+        { id },
+        { signal: signal ?? new AbortController().signal },
+      );
+    const cardFor = (toolCallId?: string) => {
+      const Rendered = registered().render;
+      return render(
+        <Rendered
+          name="approve"
+          args={{}}
+          status="executing"
+          result={undefined}
+          toolCallId={toolCallId}
+        />,
+      );
+    };
+    const isSettled = async (promise: Promise<unknown>) => {
+      const open = Symbol("open");
+      await act(async () => {});
+      return (await Promise.race([promise, Promise.resolve(open)])) !== open;
+    };
+
+    it("answers the call its card was rendered for", async () => {
+      render(<Host />);
+      const first = start("call-1");
+      const second = start("call-2");
+
+      fireEvent.click(cardFor("call-1").getByText("approve"));
+
+      await expect(first).resolves.toBe("approved");
+      expect(await isSettled(second)).toBe(false);
+    });
+
+    it("answers the latest call from a card without an id", async () => {
+      render(<Host />);
+      const call = start("call-1");
+
+      fireEvent.click(cardFor().getByText("approve"));
+
+      await expect(call).resolves.toBe("approved");
+    });
+
+    it("tells the model nobody answered when the run is stopped", async () => {
+      render(<Host />);
+      const controller = new AbortController();
+      const stopped = start("call-1", controller.signal);
+      const other = start("call-2");
+
+      controller.abort();
+
+      await expect(stopped).resolves.toMatch(CANCELLED);
+      expect(await isSettled(other)).toBe(false);
+      await expect(start("call-3", controller.signal)).resolves.toMatch(
+        CANCELLED,
+      );
+    });
+
+    it("settles unanswered calls when the hook unmounts", async () => {
+      const { unmount } = render(<Host />);
+      const call = start("call-1");
+
+      unmount();
+
+      await expect(call).resolves.toMatch(CANCELLED);
+    });
+
+    it("keeps waiting when only the card unmounts and mounts again", async () => {
+      render(<Host />);
+      const call = start("call-1");
+      cardFor("call-1").unmount();
+      expect(await isSettled(call)).toBe(false);
+
+      fireEvent.click(cardFor("call-1").getByText("approve"));
+
+      await expect(call).resolves.toBe("approved");
+    });
+
+    it("keeps waiting through StrictMode's effect replay", async () => {
+      // A call already pending while effects replay, as with a tool that
+      // starts as soon as it is registered.
+      let call: Promise<unknown> | undefined;
+      addToolMock.mockImplementation((tool: any) => {
+        call ??= tool.handler({}, { id: "call-1" });
+      });
+      render(
+        <React.StrictMode>
+          <Host />
+        </React.StrictMode>,
+      );
+
+      expect(await isSettled(call!)).toBe(false);
+      fireEvent.click(cardFor("call-1").getByText("approve"));
+      await expect(call).resolves.toBe("approved");
     });
   });
 

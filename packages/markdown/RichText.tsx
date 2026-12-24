@@ -1,10 +1,11 @@
 import React from "react";
-import { Text, Linking } from "react-native";
+import { Text } from "react-native";
 import {
   createMarkdownStyles,
   DEFAULT_MARKDOWN_THEME,
   type MarkdownTheme,
 } from "./markdownStyle";
+import { useLinkPress } from "./use-link-press";
 
 // Optional imports — graceful fallback when peer deps are not installed.
 let EnrichedMarkdownText: React.ComponentType<any> | null = null;
@@ -27,6 +28,10 @@ export interface RichTextProps {
   theme?: MarkdownTheme;
   isThinking?: boolean;
   streaming?: boolean;
+  /**
+   * Receives every pressed link. Without it, only http, https, mailto and tel
+   * links are opened and all others are ignored.
+   */
   onLinkPress?: (url: string) => void;
 }
 
@@ -57,7 +62,7 @@ const RichText = ({
   theme: propTheme,
   isThinking = false,
   streaming = false,
-  onLinkPress: propOnLinkPress,
+  onLinkPress,
 }: RichTextProps) => {
   const processedText = React.useMemo(
     () => convertLatexDelimiters(text),
@@ -76,16 +81,7 @@ const RichText = ({
     [theme],
   );
 
-  const handleLinkPress = React.useCallback(
-    (event: { url: string }) => {
-      if (propOnLinkPress) {
-        propOnLinkPress(event.url);
-      } else {
-        Linking.openURL(event.url);
-      }
-    },
-    [propOnLinkPress],
-  );
+  const handleLinkPress = useLinkPress(onLinkPress);
 
   // Fallback when react-native-enriched-markdown is not installed
   if (!EnrichedMarkdownText) {

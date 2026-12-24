@@ -8,6 +8,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { AppState } from "react-native";
 import { z } from "zod";
 import {
   AjoraCoreRuntimeConnectionStatus,
@@ -98,6 +99,12 @@ export interface AjoraProviderProps {
    */
   attachmentLimits?: AttachmentLimits;
   /**
+   * How many times in a row an agent may run again on its own with the results
+   * of its frontend tools. Read once, when the provider mounts.
+   * @default 25
+   */
+  maxFollowUpRuns?: number;
+  /**
    * Client-side runtime preferences (e.g. haptics). Omitted/partial fields
    * fall back to {@link DEFAULT_AJORA_PREFERENCES} — i.e. haptics stay off
    * unless the consumer opts in. Never forwarded to the runtime.
@@ -149,6 +156,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   useSingleEndpoint = false,
   uploadAttachment,
   attachmentLimits,
+  maxFollowUpRuns,
   preferences,
 }) => {
   const renderToolCallsList = useStableArrayProp<ReactToolCallRenderer<any>>(
@@ -272,6 +280,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
       renderToolCalls: allRenderToolCalls,
       renderActivityMessages: renderActivityMessagesList,
       renderCustomMessages: renderCustomMessagesList,
+      maxFollowUpRuns,
     });
 
     return ajora;
@@ -318,6 +327,15 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     };
   }, [ajora]);
 
+  // A phone often opens or resumes the app without a connection; the runtime
+  // info fetched then would otherwise stay failed until a restart.
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void ajora.retryRuntimeConnection();
+    });
+    return () => subscription.remove();
+  }, [ajora]);
+
   const [executingToolCallIds, setExecutingToolCallIds] = useState<
     ReadonlySet<string>
   >(() => new Set());
@@ -354,6 +372,10 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     ajora.setProperties(properties);
     ajora.setAgents__unsafe_dev_only(agents);
   }, [chatApiEndpoint, headers, properties, agents, useSingleEndpoint]);
+
+  // Stops the core's background connection retries. When StrictMode replays the
+  // effects, the setRuntimeUrl call above resumes them.
+  useEffect(() => () => ajora.dispose(), [ajora]);
 
   const attachmentsEnabled = !!uploadAttachment;
 

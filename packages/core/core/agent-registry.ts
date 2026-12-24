@@ -19,6 +19,29 @@ export interface AjoraCoreAddAgentParams {
   agent: AbstractAgent;
 }
 
+const RETRY_BASE_DELAY_MS = 1_000;
+const RETRY_MAX_DELAY_MS = 30_000;
+
+/** The runtime answered a `/info` request with an error status. */
+class RuntimeInfoError extends Error {
+  constructor(readonly status: number) {
+    super(`Runtime info request failed with status ${status}`);
+    this.name = "RuntimeInfoError";
+  }
+}
+
+/**
+ * Whether the same request may succeed later. A 4xx means that the URL or the
+ * headers are wrong, except for a timeout (408), "too early" (425) and rate
+ * limiting (429). Everything else, including a body that is not runtime info
+ * (e.g. a Wi-Fi login page), can be temporary.
+ */
+function isRetryable(error: unknown): boolean {
+  if (!(error instanceof RuntimeInfoError)) return true;
+  const { status } = error;
+  return status < 400 || status >= 500 || [408, 425, 429].includes(status);
+}
+
 /**
  * Manages agent registration, lifecycle, and runtime connectivity for AjoraCore.
  * Handles both local development agents and remote runtime agents.
@@ -36,15 +59,21 @@ export class AgentRegistry {
     AjoraCoreRuntimeConnectionStatus.Disconnected;
   private _runtimeTransport: AjoraRuntimeTransport = "rest";
 
-  // Coalescing guard for updateRuntimeConnection. setRuntimeUrl and
-  // setRuntimeTransport are typically called back-to-back in the provider's
-  // config-sync effect — without coalescing they trigger two concurrent
-  // /info fetches and a cascade of status notifications (Disconnected →
-  // Connecting → Connected, twice), each of which wakes every subscriber.
-  // We schedule at most one runtime-connection refresh per microtask and
-  // track the in-flight promise so callers can still await it.
-  private _pendingConnectionUpdate: Promise<void> | null = null;
-  private _connectionUpdateScheduled = false;
+  // setRuntimeUrl, setRuntimeTransport and setHeaders are typically called
+  // back-to-back in the provider's config-sync effect. Without coalescing they
+  // trigger concurrent /info fetches and a cascade of status notifications,
+  // each of which wakes every subscriber. At most one refresh is scheduled per
+  // microtask, and callers can await it.
+  private _scheduledUpdate: Promise<void> | null = null;
+
+  // Identifies the latest connection attempt. An attempt that finds another
+  // number here after waiting is out of date and must not change anything.
+  private _attemptId = 0;
+  private _failedAttempts = 0;
+  private _retryTimer?: ReturnType<typeof setTimeout>;
+  // The last failure, while it can still be retried automatically.
+  private _canRetry = false;
+  private _disposed = false;
 
   constructor(private core: AjoraCore) {}
 
@@ -103,6 +132,7 @@ export class AgentRegistry {
       : undefined;
 
     if (this._runtimeUrl === normalizedRuntimeUrl) {
+      this.resumeRetries();
       return;
     }
 
@@ -120,28 +150,85 @@ export class AgentRegistry {
   }
 
   /**
-   * Coalesce multiple synchronous calls to setRuntimeUrl/setRuntimeTransport
-   * into a single runtime-info fetch. Any call that arrives while one is
-   * already in flight joins the existing promise rather than starting a
-   * second one.
+   * React to new headers. They only matter to a connection that is not there
+   * yet: a failed one may succeed now, and one in progress uses the old ones.
    */
-  private scheduleRuntimeConnectionUpdate(): void {
-    if (this._connectionUpdateScheduled) {
+  handleHeadersChanged(): void {
+    if (
+      this._runtimeConnectionStatus ===
+        AjoraCoreRuntimeConnectionStatus.Error ||
+      this._runtimeConnectionStatus ===
+        AjoraCoreRuntimeConnectionStatus.Connecting
+    ) {
+      void this.scheduleRuntimeConnectionUpdate();
+    }
+  }
+
+  /**
+   * Fetch the runtime info again now, with the backoff reset, if the runtime is
+   * not connected and no attempt is in progress. Never throws.
+   */
+  async retryConnection(): Promise<void> {
+    if (
+      !this._runtimeUrl ||
+      this._runtimeConnectionStatus ===
+        AjoraCoreRuntimeConnectionStatus.Connected ||
+      this._runtimeConnectionStatus ===
+        AjoraCoreRuntimeConnectionStatus.Connecting
+    ) {
       return;
     }
-    this._connectionUpdateScheduled = true;
+    await this.scheduleRuntimeConnectionUpdate();
+  }
 
-    // Defer to a microtask so that a batch of synchronous setters
-    // (setRuntimeUrl + setRuntimeTransport) in the same tick produce a
-    // single updateRuntimeConnection call.
-    queueMicrotask(() => {
-      this._connectionUpdateScheduled = false;
-      this._pendingConnectionUpdate = this.updateRuntimeConnection().finally(
-        () => {
-          this._pendingConnectionUpdate = null;
-        },
-      );
+  /**
+   * Stop retrying in the background. Any later request to connect, including
+   * setting the same runtime URL again, starts it again.
+   */
+  dispose(): void {
+    this._disposed = true;
+    clearTimeout(this._retryTimer);
+  }
+
+  private resumeRetries(): void {
+    if (!this._disposed) return;
+    this._disposed = false;
+    if (this._canRetry) this.scheduleRetry();
+  }
+
+  /**
+   * Replace whatever connection attempt or retry is in progress with a new one.
+   * It starts in a microtask, so that a batch of synchronous setters in the same
+   * tick produces a single request.
+   */
+  private scheduleRuntimeConnectionUpdate(): Promise<void> {
+    this._attemptId++;
+    this._failedAttempts = 0;
+    this._canRetry = false;
+    this._disposed = false;
+    clearTimeout(this._retryTimer);
+
+    this._scheduledUpdate ??= Promise.resolve().then(() => {
+      this._scheduledUpdate = null;
+      return this.updateRuntimeConnection();
     });
+    return this._scheduledUpdate;
+  }
+
+  /** Try again later: 1 s, 2 s, 4 s... up to 30 s, minus up to half of it. */
+  private scheduleRetry(): void {
+    clearTimeout(this._retryTimer);
+    const delay = Math.min(
+      RETRY_BASE_DELAY_MS * 2 ** (this._failedAttempts - 1),
+      RETRY_MAX_DELAY_MS,
+    );
+    this._retryTimer = setTimeout(
+      () => void this.updateRuntimeConnection({ isRetry: true }),
+      // The random part keeps clients from returning all at once after an outage.
+      delay * (0.5 + Math.random() / 2),
+    );
+    // In Node a pending retry must not keep the process alive.
+    (this._retryTimer as { unref?: () => void }).unref?.();
   }
 
   /**
@@ -224,9 +311,14 @@ export class AgentRegistry {
   }
 
   /**
-   * Update runtime connection and fetch remote agents
+   * Update runtime connection and fetch remote agents.
+   *
+   * An automatic retry stays in the `error` status until it succeeds, so that
+   * the UI does not flicker between two states while the device is offline.
    */
-  private async updateRuntimeConnection(): Promise<void> {
+  private async updateRuntimeConnection({
+    isRetry = false,
+  } = {}): Promise<void> {
     // Skip fetching on the server (SSR). React Native does not define
     // `window`, so a naive `typeof window === "undefined"` check would also
     // skip the fetch on RN — which is exactly the place we *most* need it,
@@ -244,6 +336,8 @@ export class AgentRegistry {
     }
 
     const prevStatus = this._runtimeConnectionStatus;
+    const attemptId = ++this._attemptId;
+    const isStale = () => attemptId !== this._attemptId;
 
     if (!this.runtimeUrl) {
       this._runtimeConnectionStatus =
@@ -263,19 +357,21 @@ export class AgentRegistry {
       return;
     }
 
-    if (prevStatus !== AjoraCoreRuntimeConnectionStatus.Connecting) {
+    if (
+      !isRetry &&
+      prevStatus !== AjoraCoreRuntimeConnectionStatus.Connecting
+    ) {
       this._runtimeConnectionStatus =
         AjoraCoreRuntimeConnectionStatus.Connecting;
       await this.notifyRuntimeStatusChanged(
         AjoraCoreRuntimeConnectionStatus.Connecting,
       );
-    } else {
-      this._runtimeConnectionStatus =
-        AjoraCoreRuntimeConnectionStatus.Connecting;
+      if (isStale()) return;
     }
 
     try {
       const runtimeInfoResponse = await this.fetchRuntimeInfo();
+      if (isStale()) return;
       const {
         version,
         agents: agentDescriptions,
@@ -300,20 +396,26 @@ export class AgentRegistry {
       this._agents = { ...this.localAgents, ...this.remoteAgents };
       this._models = models ?? [];
       this._extraData = extraData ?? {};
-      const wasConnected =
-        prevStatus === AjoraCoreRuntimeConnectionStatus.Connected;
+      this._failedAttempts = 0;
+      this._canRetry = false;
       this._runtimeConnectionStatus =
         AjoraCoreRuntimeConnectionStatus.Connected;
       this._runtimeVersion = version;
 
-      if (!wasConnected) {
-        await this.notifyRuntimeStatusChanged(
-          AjoraCoreRuntimeConnectionStatus.Connected,
-        );
-      }
+      await this.notifyRuntimeStatusChanged(
+        AjoraCoreRuntimeConnectionStatus.Connected,
+      );
       await this.notifyAgentsChanged();
     } catch (error) {
-      const wasError = prevStatus === AjoraCoreRuntimeConnectionStatus.Error;
+      if (isStale()) return;
+      this._failedAttempts++;
+      this._canRetry = isRetryable(error);
+      if (this._canRetry && !this._disposed) {
+        this.scheduleRetry();
+      }
+      // Reported already, and nothing changed.
+      if (isRetry && this._canRetry) return;
+
       this._runtimeConnectionStatus = AjoraCoreRuntimeConnectionStatus.Error;
       this._runtimeVersion = undefined;
       this.remoteAgents = {};
@@ -321,7 +423,7 @@ export class AgentRegistry {
       this._models = [];
       this._extraData = {};
 
-      if (!wasError) {
+      if (!isRetry) {
         await this.notifyRuntimeStatusChanged(
           AjoraCoreRuntimeConnectionStatus.Error,
         );
@@ -366,9 +468,7 @@ export class AgentRegistry {
         body: JSON.stringify({ method: "info" }),
       });
       if ("ok" in response && !(response as Response).ok) {
-        throw new Error(
-          `Runtime info request failed with status ${response.status}`,
-        );
+        throw new RuntimeInfoError(response.status);
       }
       return (await response.json()) as RuntimeInfo;
     }
@@ -377,9 +477,7 @@ export class AgentRegistry {
       headers,
     });
     if ("ok" in response && !(response as Response).ok) {
-      throw new Error(
-        `Runtime info request failed with status ${response.status}`,
-      );
+      throw new RuntimeInfoError(response.status);
     }
     return (await response.json()) as RuntimeInfo;
   }

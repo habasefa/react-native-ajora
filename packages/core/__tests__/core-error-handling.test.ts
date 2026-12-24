@@ -192,7 +192,7 @@ describe("AjoraCore error handling", () => {
   });
 
   describe("internal processing errors (tools)", () => {
-    it("emits TOOL_ARGUMENT_PARSE_FAILED then AGENT_RUN_FAILED when tool args JSON is invalid", async () => {
+    it("emits TOOL_ARGUMENT_PARSE_FAILED and continues the run when tool args JSON is invalid", async () => {
       const core = new AjoraCore({});
       const errors: Array<{
         code: AjoraCoreErrorCode;
@@ -227,10 +227,12 @@ describe("AjoraCore error handling", () => {
         state: {},
         addMessages: (m: any[]) => agent.messages.push(...m),
         addMessage: (m: any) => agent.messages.push(m),
+        setMessages: (m: any[]) => { agent.messages = m; },
         abortRun: () => {},
         clone: () => agent,
         subscribe: () => ({ unsubscribe() {} }),
         async runAgent() {
+          agent.messages.push(assistant);
           return { newMessages: [assistant] };
         },
       } as any;
@@ -239,7 +241,7 @@ describe("AjoraCore error handling", () => {
         id: agent.agentId,
         agent: agent as any,
       });
-      await expect(core.runAgent({ agent })).rejects.toBeDefined();
+      await expect(core.runAgent({ agent })).resolves.toBeDefined();
 
       // Argument parse error captured
       expect(
@@ -247,7 +249,10 @@ describe("AjoraCore error handling", () => {
           (e) => e.code === AjoraCoreErrorCode.TOOL_ARGUMENT_PARSE_FAILED
         )
       ).toBe(true);
-      // The run rejects; current implementation does not emit AGENT_RUN_FAILED for this path
+      expect(errors).toHaveLength(1);
+      expect(
+        agent.messages.find((m: any) => m.role === "tool")?.content
+      ).toMatch(/^Error: .*not valid JSON/);
 
       sub.unsubscribe();
     });

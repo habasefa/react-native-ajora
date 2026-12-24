@@ -41,7 +41,8 @@ describe("AjoraCore Tool Simple", () => {
           name: toolName,
           arguments: '{"input":"test"}',
         }),
-      })
+      }),
+      { signal: expect.any(AbortSignal) }
     );
     expect(agent.messages.length).toBeGreaterThan(0);
   });

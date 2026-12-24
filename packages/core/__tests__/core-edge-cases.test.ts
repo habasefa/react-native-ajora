@@ -106,7 +106,10 @@ describe("AjoraCore.runAgent - Edge Cases", () => {
       agent: agent as any,
     });
 
-    await expect(ajoraCore.runAgent({ agent: agent as any })).rejects.toThrow();
+    await ajoraCore.runAgent({ agent: agent as any });
+    expect(agent.messages.find((m) => m.role === "tool")?.content).toBe(
+      "Received: {}",
+    );
   });
 
   it("should handle very large tool result", async () => {
@@ -202,7 +205,10 @@ describe("AjoraCore.runAgent - Edge Cases", () => {
       agent: agent as any,
     });
 
-    await expect(ajoraCore.runAgent({ agent: agent as any })).rejects.toThrow();
+    await ajoraCore.runAgent({ agent: agent as any });
+    expect(agent.messages.find((m) => m.role === "tool")?.content).toMatch(
+      /^Error: .*not valid JSON/,
+    );
     expect(tool.handler).not.toHaveBeenCalled();
   });
 });

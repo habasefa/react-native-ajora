@@ -7,7 +7,7 @@ import {
   Tool,
   ToolCall,
 } from "@ag-ui/client";
-import { randomUUID, logger } from "../../shared";
+import { AjoraError, randomUUID, logger } from "../../shared";
 import { toRunError } from "../utils/run-error";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import {
@@ -17,7 +17,6 @@ import {
 import { FrontendTool } from "../types";
 import {
   ProxiedAjoraRuntimeAgent,
-  FetchHistoryError,
   type FetchHistoryResponse,
 } from "../agent";
 
@@ -74,6 +73,11 @@ interface RunSession {
   executedToolCallIds: Set<string>;
   /** The server ended the session's latest run with a RUN_ERROR event. */
   hasRunError: boolean;
+  /**
+   * What `onRunFailed` said about the latest run. The run rejects with the same
+   * error right after, unless a subscriber of the app handled it.
+   */
+  failure?: unknown;
   /** Messages the agent already had when the session started. */
   priorMessageIds: Set<string>;
   /**
@@ -212,19 +216,11 @@ export class RunHandler {
           this.createAgentErrorSubscriber(session),
         );
       } catch (error) {
-        if (session.controller.signal.aborted) throw error;
-        const connectError =
-          error instanceof Error ? error : new Error(String(error));
-        const context: Record<string, any> = {};
-        if (agent.agentId) {
-          context.agentId = agent.agentId;
-        }
-        await this.core.emitError({
-          error: connectError,
-          code: AjoraCoreErrorCode.AGENT_CONNECT_FAILED,
-          context,
-        });
-        throw error;
+        throw await this.failSession(
+          session,
+          error,
+          AjoraCoreErrorCode.AGENT_CONNECT_FAILED,
+        );
       }
 
       return await this.processAgentResult(session, runAgentResult);
@@ -301,28 +297,23 @@ export class RunHandler {
 
       return response;
     } catch (error) {
-      const loadError =
-        error instanceof Error ? error : new Error(String(error));
-      const errorCode =
-        error instanceof FetchHistoryError
-          ? error.code
-          : AjoraCoreErrorCode.HISTORY_LOAD_FAILED;
+      const failure = AjoraError.from(error);
       const context: Record<string, any> = { threadId };
       if (agent.agentId) {
         context.agentId = agent.agentId;
       }
-      if (error instanceof FetchHistoryError) {
-        context.status = error.status;
-        if (error.retryAfterMs != null) {
-          context.retryAfterMs = error.retryAfterMs;
-        }
+      if (failure.status !== undefined) {
+        context.status = failure.status;
+      }
+      if (failure.retryAfterMs !== undefined) {
+        context.retryAfterMs = failure.retryAfterMs;
       }
       await this.core.emitError({
-        error: loadError,
-        code: errorCode,
+        error: failure,
+        code: historyErrorCode(failure),
         context,
       });
-      throw error;
+      throw failure;
     }
   }
 
@@ -398,6 +389,29 @@ export class RunHandler {
     this._sessions.get(session.agent)?.delete(session);
   }
 
+  /**
+   * Report a run that rejected, and return the error to reject with. A run that
+   * was stopped on purpose is not a failure.
+   */
+  private async failSession(
+    session: RunSession,
+    cause: unknown,
+    code: AjoraCoreErrorCode,
+  ): Promise<unknown> {
+    if (session.controller.signal.aborted) return cause;
+
+    // The stream may have been cut in the middle of a tool call.
+    this.resolveOpenToolCalls(session);
+    const error = AjoraError.from(cause);
+    const { agentId } = session.agent;
+    await this.core.emitError({
+      error,
+      code,
+      context: agentId ? { agentId } : {},
+    });
+    return error;
+  }
+
   private buildForwardedProps(session: RunSession): Record<string, unknown> {
     return {
       ...this.core.properties,
@@ -435,6 +449,7 @@ export class RunHandler {
     }
 
     session.hasRunError = false;
+    session.failure = undefined;
     let runAgentResult: RunAgentResult;
     try {
       runAgentResult = await agent.runAgent(
@@ -447,20 +462,11 @@ export class RunHandler {
         this.createAgentErrorSubscriber(session),
       );
     } catch (error) {
-      // Stopped on purpose, which is not a failure to report.
-      if (session.controller.signal.aborted) throw error;
-      const runError =
-        error instanceof Error ? error : new Error(String(error));
-      const context: Record<string, any> = {};
-      if (agent.agentId) {
-        context.agentId = agent.agentId;
-      }
-      await this.core.emitError({
-        error: runError,
-        code: AjoraCoreErrorCode.AGENT_RUN_FAILED,
-        context,
-      });
-      throw error;
+      throw await this.failSession(
+        session,
+        error,
+        AjoraCoreErrorCode.AGENT_RUN_FAILED,
+      );
     }
 
     return this.processAgentResult(session, runAgentResult);
@@ -479,10 +485,18 @@ export class RunHandler {
     // Agent ID is guaranteed to be set by validateAndAssignAgentId
     const agentId = agent.agentId!;
 
+    if (session.failure !== undefined && !signal.aborted) {
+      await this.core.emitError({
+        error: session.failure,
+        code: AjoraCoreErrorCode.AGENT_RUN_FAILED_EVENT,
+        context: { agentId, source: "onRunFailed" },
+      });
+    }
+
     // The app moved this agent to another thread, whose messages it holds now.
     if (agent.threadId !== session.threadId) return runAgentResult;
 
-    if (session.hasRunError) {
+    if (session.hasRunError || session.failure !== undefined) {
       // The calls of a failed run may be cut off, and the user decides whether
       // it runs again.
       this.resolveOpenToolCalls(session);
@@ -717,44 +731,39 @@ export class RunHandler {
    * Create an agent error subscriber
    */
   private createAgentErrorSubscriber(session: RunSession): AgentSubscriber {
-    const { agent } = session;
-    const emitAgentError = async (
-      error: Error,
-      code: AjoraCoreErrorCode,
-      extraContext: Record<string, any> = {},
-    ) => {
-      // A stopped stream ends with an error, or with a RUN_ERROR event.
-      if (session.controller.signal.aborted) return;
-      const context: Record<string, any> = { ...extraContext };
-      if (agent.agentId) {
-        context.agentId = agent.agentId;
-      }
-      await this.core.emitError({
-        error,
-        code,
-        context,
-      });
-    };
-
     return {
-      onRunFailed: async ({ error }: { error: Error }) => {
-        await emitAgentError(error, AjoraCoreErrorCode.AGENT_RUN_FAILED_EVENT, {
-          source: "onRunFailed",
-        });
+      onRunFailed: ({ error }: { error: Error }) => {
+        session.failure = error;
       },
       onRunErrorEvent: async ({ event }) => {
         session.hasRunError = true;
-        await emitAgentError(
-          toRunError(event),
-          AjoraCoreErrorCode.AGENT_RUN_ERROR_EVENT,
-          {
+        // A stopped stream can end with a RUN_ERROR event.
+        if (session.controller.signal.aborted) return;
+        const { agentId } = session.agent;
+        await this.core.emitError({
+          error: toRunError(event),
+          code: AjoraCoreErrorCode.AGENT_RUN_ERROR_EVENT,
+          context: {
             source: "onRunErrorEvent",
             event,
             runtimeErrorCode: event?.code,
+            ...(agentId ? { agentId } : {}),
           },
-        );
+        });
       },
     };
+  }
+}
+
+function historyErrorCode({ kind }: AjoraError): AjoraCoreErrorCode {
+  switch (kind) {
+    case "unauthorized":
+    case "forbidden":
+      return AjoraCoreErrorCode.HISTORY_UNAUTHORIZED;
+    case "rate_limit":
+      return AjoraCoreErrorCode.HISTORY_RATE_LIMITED;
+    default:
+      return AjoraCoreErrorCode.HISTORY_LOAD_FAILED;
   }
 }
 

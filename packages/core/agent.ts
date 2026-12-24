@@ -1,5 +1,6 @@
 import {
   BaseEvent,
+  EventType,
   HttpAgent,
   HttpAgentConfig,
   Message,
@@ -10,10 +11,10 @@ import {
   runHttpRequest,
   transformHttpEventStream,
 } from "@ag-ui/client";
-import { Observable, catchError, EMPTY } from "rxjs";
+import { Observable } from "rxjs";
 import { AjoraRuntimeTransport } from "./types";
-import { AjoraCoreErrorCode } from "./core/core-types";
-import { randomUUID } from "../shared";
+import { AjoraError, randomUUID } from "../shared";
+import { requestJson } from "./utils/request";
 import { patchedRunHttpRequest } from "../shared/http-request-patch";
 
 export interface ProxiedAjoraRuntimeAgentConfig extends Omit<
@@ -78,58 +79,8 @@ export interface ListThreadsResponse {
   hasMore: boolean;
 }
 
-export class FetchHistoryError extends Error {
-  public readonly code: AjoraCoreErrorCode;
-  /** Milliseconds until the client should retry (from Retry-After header). Null if not rate-limited. */
-  public readonly retryAfterMs: number | null;
-
-  constructor(
-    message: string,
-    public readonly status: number,
-    retryAfterMs?: number | null,
-  ) {
-    super(message);
-    this.name = "FetchHistoryError";
-    this.code = FetchHistoryError.statusToCode(status);
-    this.retryAfterMs = retryAfterMs ?? null;
-  }
-
-  /**
-   * Parse the Retry-After response header into milliseconds.
-   * Handles both `Retry-After: <seconds>` and `Retry-After: <HTTP-date>`.
-   * Returns null if the header is missing or unparseable.
-   */
-  static parseRetryAfter(headers: Headers): number | null {
-    const value = headers.get("Retry-After");
-    if (!value) return null;
-
-    // Try as integer seconds first (most common for 429).
-    const seconds = Number(value);
-    if (!isNaN(seconds) && seconds >= 0) {
-      return seconds * 1000;
-    }
-
-    // Try as HTTP-date.
-    const date = Date.parse(value);
-    if (!isNaN(date)) {
-      return Math.max(0, date - Date.now());
-    }
-
-    return null;
-  }
-
-  private static statusToCode(status: number): AjoraCoreErrorCode {
-    switch (status) {
-      case 401:
-      case 403:
-        return AjoraCoreErrorCode.HISTORY_UNAUTHORIZED;
-      case 429:
-        return AjoraCoreErrorCode.HISTORY_RATE_LIMITED;
-      default:
-        return AjoraCoreErrorCode.HISTORY_LOAD_FAILED;
-    }
-  }
-}
+/** For requests that only read. */
+const READ_RETRIES = { maxRetries: 2 };
 
 export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   runtimeUrl?: string;
@@ -251,7 +202,9 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   connect(input: RunAgentInput): Observable<BaseEvent> {
     if (this.transport === "single") {
       if (!this.singleEndpointUrl) {
-        throw new Error("Single endpoint transport requires a runtimeUrl");
+        throw new AjoraError("Single endpoint transport requires a runtimeUrl", {
+          kind: "configuration",
+        });
       }
 
       const requestInit = this.createSingleRouteRequestInit(
@@ -265,6 +218,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
         this.singleEndpointUrl,
         requestInit,
         this.abortController.signal,
+        { isRun: false },
       );
     }
 
@@ -272,6 +226,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       `${this.runtimeUrl}/agent/${encodeURIComponent(this.agentId!)}/connect`,
       this.requestInit(input),
       this.abortController.signal,
+      { isRun: false },
     );
   }
 
@@ -315,9 +270,10 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
               (this as unknown as { isRunning: boolean }).isRunning = false;
             }
             reject(
-              new Error(
+              new AjoraError(
                 `connectAgent received no event within ${ProxiedAjoraRuntimeAgent.CONNECT_TIMEOUT_MS}ms ` +
                   `(server may be holding the SSE stream open without sending anything)`,
+                { kind: "timeout" },
               ),
             );
           }, ProxiedAjoraRuntimeAgent.CONNECT_TIMEOUT_MS);
@@ -332,7 +288,9 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   public run(input: RunAgentInput): Observable<BaseEvent> {
     if (this.transport === "single") {
       if (!this.singleEndpointUrl) {
-        throw new Error("Single endpoint transport requires a runtimeUrl");
+        throw new AjoraError("Single endpoint transport requires a runtimeUrl", {
+          kind: "configuration",
+        });
       }
 
       const requestInit = this.createSingleRouteRequestInit(
@@ -346,6 +304,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
         this.singleEndpointUrl,
         requestInit,
         this.abortController.signal,
+        { isRun: true },
       );
     }
 
@@ -353,6 +312,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       this.url,
       this.requestInit(input),
       this.abortController.signal,
+      { isRun: true },
     );
   }
 
@@ -364,20 +324,14 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
    * (typically `AjoraCore.loadHistory`) decides how to merge the returned
    * messages into the in-memory `messages` array.
    *
-   * Throws `FetchHistoryError` for any non-2xx response so the caller can
-   * surface auth failures (401/403) distinctly from network errors.
+   * Rejects with an `AjoraError`, whose `kind` tells an expired session from a
+   * lost connection. Temporary failures are retried first.
    */
   async fetchHistory(
     request: FetchHistoryRequest,
   ): Promise<FetchHistoryResponse> {
-    if (typeof fetch === "undefined") {
-      throw new FetchHistoryError("fetch is not available", 0);
-    }
     if (!this.agentId) {
-      throw new FetchHistoryError(
-        "ProxiedAjoraRuntimeAgent requires agentId to fetch history",
-        0,
-      );
+      throw new AjoraError("ProxiedAjoraRuntimeAgent requires agentId to fetch history", { kind: "configuration" });
     }
 
     const headers = new Headers({
@@ -390,10 +344,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     let body: string;
     if (this.transport === "single") {
       if (!this.singleEndpointUrl) {
-        throw new FetchHistoryError(
-          "Single endpoint transport requires a runtimeUrl",
-          0,
-        );
+        throw new AjoraError("Single endpoint transport requires a runtimeUrl", { kind: "configuration" });
       }
       url = this.singleEndpointUrl;
       body = JSON.stringify({
@@ -407,7 +358,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       });
     } else {
       if (!this.runtimeUrl) {
-        throw new FetchHistoryError("REST transport requires a runtimeUrl", 0);
+        throw new AjoraError("REST transport requires a runtimeUrl", { kind: "configuration" });
       }
       url = `${this.runtimeUrl}/agent/${encodeURIComponent(this.agentId)}/history`;
       body = JSON.stringify({
@@ -417,43 +368,20 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       });
     }
 
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        headers,
-        body,
-        signal: request.signal,
-      });
-    } catch (error) {
-      throw new FetchHistoryError(
-        error instanceof Error ? error.message : "Network error",
-        0,
-      );
-    }
-
-    if (!response.ok) {
-      let message = `History request failed with status ${response.status}`;
-      try {
-        const payload = (await response.json()) as { message?: string };
-        if (payload?.message) message = payload.message;
-      } catch {
-        // body wasn't JSON; keep default message
-      }
-      const retryAfterMs = FetchHistoryError.parseRetryAfter(response.headers);
-      throw new FetchHistoryError(message, response.status, retryAfterMs);
-    }
-
-    const payload = (await response.json()) as Partial<FetchHistoryResponse>;
+    const payload = await requestJson<Partial<FetchHistoryResponse> | null>(
+      url,
+      { method: "POST", headers, body, signal: request.signal },
+      READ_RETRIES,
+    );
     if (
       !payload ||
       !Array.isArray(payload.messages) ||
       typeof payload.hasMore !== "boolean"
     ) {
-      throw new FetchHistoryError(
-        "History response was malformed",
-        response.status,
-      );
+      throw new AjoraError("History response was malformed", {
+        kind: "protocol",
+        details: payload,
+      });
     }
     return {
       messages: payload.messages,
@@ -493,7 +421,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   ): Promise<ThreadRecord> {
     const base = this.threadsBaseUrl;
     if (!base) {
-      throw new FetchHistoryError("No runtimeUrl configured for thread management", 0);
+      throw new AjoraError("No runtimeUrl configured for thread management", { kind: "configuration" });
     }
 
     const headers = new Headers({
@@ -503,23 +431,13 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     });
 
     const { signal, ...body } = request;
-    const response = await fetch(`${base}/magnus/threads`, {
+    // Not retried: the thread may exist although the answer got lost.
+    return requestJson<ThreadRecord>(`${base}/magnus/threads`, {
       method: "POST",
       headers,
       body: JSON.stringify(body),
       signal,
     });
-
-    if (!response.ok) {
-      let message = `Create thread failed with status ${response.status}`;
-      try {
-        const payload = (await response.json()) as { message?: string };
-        if (payload?.message) message = payload.message;
-      } catch { /* keep default message */ }
-      throw new FetchHistoryError(message, response.status);
-    }
-
-    return (await response.json()) as ThreadRecord;
   }
 
   /**
@@ -530,7 +448,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   ): Promise<ListThreadsResponse> {
     const base = this.threadsBaseUrl;
     if (!base) {
-      throw new FetchHistoryError("No runtimeUrl configured for thread management", 0);
+      throw new AjoraError("No runtimeUrl configured for thread management", { kind: "configuration" });
     }
 
     const headers = new Headers({
@@ -543,21 +461,11 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     if (request.cursor) params.set("cursor", request.cursor);
     if (request.limit != null) params.set("limit", String(request.limit));
 
-    const response = await fetch(
+    const payload = await requestJson<Partial<ListThreadsResponse>>(
       `${base}/magnus/threads?${params.toString()}`,
       { method: "GET", headers, signal: request.signal },
+      READ_RETRIES,
     );
-
-    if (!response.ok) {
-      let message = `List threads failed with status ${response.status}`;
-      try {
-        const payload = (await response.json()) as { message?: string };
-        if (payload?.message) message = payload.message;
-      } catch { /* keep default message */ }
-      throw new FetchHistoryError(message, response.status);
-    }
-
-    const payload = (await response.json()) as Partial<ListThreadsResponse>;
     return {
       threads: payload.threads ?? [],
       nextCursor: payload.nextCursor ?? null,
@@ -739,6 +647,7 @@ export class StatelessAjoraRuntimeAgent extends HttpAgent {
         this.statelessUrl,
         requestInit,
         this.abortController.signal,
+        { isRun: true },
       );
     }
 
@@ -746,6 +655,7 @@ export class StatelessAjoraRuntimeAgent extends HttpAgent {
       this.url,
       this.requestInit(annotated),
       this.abortController.signal,
+      { isRun: true },
     );
   }
 
@@ -778,11 +688,14 @@ export class StatelessAjoraRuntimeAgent extends HttpAgent {
 /**
  * Send an AG-UI request and stream its events. Every request has to go through
  * here: AG-UI's own `HttpAgent.run` cannot read a streamed body in React Native.
+ *
+ * Every failure of the stream leaves here as an `AjoraError`.
  */
 function streamEvents(
   url: string,
   requestInit: RequestInit,
   signal: AbortSignal,
+  { isRun }: { isRun: boolean },
 ): Observable<BaseEvent> {
   return new Observable((subscriber) => {
     // Detaching from a run, e.g. on a thread switch, only unsubscribes. The
@@ -792,40 +705,70 @@ function streamEvents(
     const abort = () => request.abort();
     if (signal.aborted) abort();
     signal.addEventListener("abort", abort);
-    const events = withAbortErrorHandling(
-      transformHttpEventStream(
-        patchedRunHttpRequest(
-          url,
-          { ...requestInit, signal: request.signal },
-          runHttpRequest,
-        ),
+
+    let hasEvents = false;
+    let isRunOpen = false;
+    const events = transformHttpEventStream(
+      patchedRunHttpRequest(
+        url,
+        { ...requestInit, signal: request.signal },
+        runHttpRequest,
       ),
-      signal,
-    ).subscribe(subscriber);
+    ).subscribe({
+      next: (event) => {
+        hasEvents = true;
+        if (event.type === EventType.RUN_STARTED) {
+          isRunOpen = true;
+        } else if (
+          event.type === EventType.RUN_FINISHED ||
+          event.type === EventType.RUN_ERROR
+        ) {
+          isRunOpen = false;
+        }
+        subscriber.next(event);
+      },
+      error: (error) => {
+        // A stopped request ends quietly. How it fails depends on the fetch
+        // implementation and on how far it got: an abort error, a parse error
+        // of a truncated event, or a network error.
+        if (signal.aborted) {
+          subscriber.complete();
+          return;
+        }
+        const failure = AjoraError.from(error, { fallback: "network" });
+        subscriber.error(
+          hasEvents && (failure.kind === "network" || failure.kind === "timeout")
+            ? AjoraError.from(failure, { kind: "interrupted" })
+            : failure,
+        );
+      },
+      complete: () => {
+        if (signal.aborted) {
+          subscriber.complete();
+        } else if (isRunOpen) {
+          // A proxy or a crashed server can end the response cleanly halfway.
+          // Without this, a cut-off answer would look like a complete one.
+          subscriber.error(
+            new AjoraError(
+              "The stream ended before the run did: no RUN_FINISHED or RUN_ERROR event arrived",
+              { kind: "interrupted" },
+            ),
+          );
+        } else if (isRun && !hasEvents) {
+          subscriber.error(
+            new AjoraError("The agent answered without any AG-UI event", {
+              kind: "protocol",
+            }),
+          );
+        } else {
+          subscriber.complete();
+        }
+      },
+    });
     return () => {
       events.unsubscribe();
       signal.removeEventListener("abort", abort);
       abort();
     };
   });
-}
-
-/**
- * End the stream quietly when a stopped request fails. How it fails depends on
- * the fetch implementation and on how far it got: an abort error, a parse error
- * of a truncated event, or a network error.
- *
- * Errors of requests that nobody stopped must pass: an empty stream would hide
- * them, and the chat would do nothing.
- */
-function withAbortErrorHandling(
-  observable: Observable<BaseEvent>,
-  abortSignal: AbortSignal,
-): Observable<BaseEvent> {
-  return observable.pipe(
-    catchError((error) => {
-      if (abortSignal.aborted) return EMPTY;
-      throw error;
-    }),
-  );
 }

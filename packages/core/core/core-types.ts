@@ -1,6 +1,6 @@
 import { AbstractAgent, Context, Tool } from "@ag-ui/client";
 import type { SuggestionsConfig, Suggestion } from "../types";
-import type { RuntimeModelInfo } from "../../shared";
+import type { AjoraError, RuntimeModelInfo } from "../../shared";
 
 // ============================================================================
 // Error Codes
@@ -18,6 +18,10 @@ export enum AjoraCoreErrorCode {
   HISTORY_LOAD_FAILED = "history_load_failed",
   HISTORY_UNAUTHORIZED = "history_unauthorized",
   HISTORY_RATE_LIMITED = "history_rate_limited",
+  SUGGESTIONS_FAILED = "suggestions_failed",
+  THREAD_REQUEST_FAILED = "thread_request_failed",
+  /** A component of the chat threw while rendering. */
+  RENDER_FAILED = "render_failed",
 }
 
 // ============================================================================
@@ -45,6 +49,16 @@ export interface AjoraCoreBase {
   readonly models: Readonly<RuntimeModelInfo[]>;
   readonly extraData: Readonly<Record<string, unknown>>;
   getAgent(id: string): AbstractAgent | undefined;
+}
+
+/** A failure, as reported to `onError`. */
+export interface AjoraErrorEvent {
+  ajora: AjoraCoreBase;
+  /** What went wrong. The error that was thrown is its `cause`. */
+  error: AjoraError;
+  /** Which operation failed. */
+  code: AjoraCoreErrorCode;
+  context: Record<string, any>;
 }
 
 export interface AjoraCoreSubscriber {
@@ -104,12 +118,8 @@ export interface AjoraCoreSubscriber {
     ajora: AjoraCoreBase;
     headers: Readonly<Record<string, string>>;
   }) => void | Promise<void>;
-  onError?: (event: {
-    ajora: AjoraCoreBase;
-    error: Error;
-    code: AjoraCoreErrorCode;
-    context: Record<string, any>;
-  }) => void | Promise<void>;
+  /** Called once for each failure. */
+  onError?: (event: AjoraErrorEvent) => void | Promise<void>;
 }
 
 // Subscription object returned by subscribe()
@@ -133,7 +143,8 @@ export interface AjoraCoreFriendsAccess extends AjoraCoreBase {
   ): Promise<void>;
 
   emitError(params: {
-    error: Error;
+    /** Anything that was thrown; subscribers get an `AjoraError`. */
+    error: unknown;
     code: AjoraCoreErrorCode;
     context?: Record<string, any>;
   }): Promise<void>;

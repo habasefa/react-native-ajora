@@ -1,4 +1,5 @@
-import { ProxiedAjoraRuntimeAgent, FetchHistoryError } from "../agent";
+import { ProxiedAjoraRuntimeAgent } from "../agent";
+import { AjoraError } from "../../shared";
 
 const REST_URL = "https://runtime.example/rest";
 const SINGLE_URL = "https://runtime.example/single";
@@ -11,12 +12,7 @@ const okJson = (payload: unknown): Response =>
   }) as unknown as Response;
 
 const errJson = (status: number, body: unknown = {}): Response =>
-  ({
-    ok: false,
-    status,
-    headers: new Headers(),
-    json: vi.fn().mockResolvedValue(body),
-  }) as unknown as Response;
+  new Response(JSON.stringify(body), { status });
 
 describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
   const originalFetch = global.fetch;
@@ -114,7 +110,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
   });
 
   describe("Error mapping", () => {
-    it("throws FetchHistoryError with status 401 on Unauthorized", async () => {
+    it("reports an expired session", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: REST_URL,
         agentId: "magnus",
@@ -125,13 +121,13 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
       await expect(
         agent.fetchHistory({ threadId: "thread-1" }),
       ).rejects.toMatchObject({
-        name: "FetchHistoryError",
+        kind: "unauthorized",
         status: 401,
         message: "Unauthorized",
       });
     });
 
-    it("throws FetchHistoryError with status 403 on Forbidden", async () => {
+    it("reports a missing permission", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: REST_URL,
         agentId: "magnus",
@@ -141,22 +137,71 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
 
       await expect(
         agent.fetchHistory({ threadId: "thread-1" }),
-      ).rejects.toMatchObject({ status: 403 });
+      ).rejects.toMatchObject({ kind: "forbidden", status: 403 });
     });
 
-    it("throws FetchHistoryError with status 0 on network failure", async () => {
-      const agent = new ProxiedAjoraRuntimeAgent({
-        runtimeUrl: REST_URL,
-        agentId: "magnus",
-        transport: "rest",
-      });
-      fetchMock.mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    describe("temporary failures", () => {
+      beforeEach(() => void vi.useFakeTimers());
+      afterEach(() => void vi.useRealTimers());
 
-      const err = await agent
-        .fetchHistory({ threadId: "thread-1" })
-        .catch((e) => e);
-      expect(err).toBeInstanceOf(FetchHistoryError);
-      expect((err as FetchHistoryError).status).toBe(0);
+      const createAgent = () =>
+        new ProxiedAjoraRuntimeAgent({
+          runtimeUrl: REST_URL,
+          agentId: "magnus",
+          transport: "rest",
+        });
+      const page = { messages: [], hasMore: false, oldestMessageId: null };
+
+      it("retries twice, then reports the lost connection", async () => {
+        fetchMock.mockRejectedValue(new Error("ECONNREFUSED"));
+        const result = createAgent()
+          .fetchHistory({ threadId: "thread-1" })
+          .catch((e) => e);
+        await vi.advanceTimersByTimeAsync(5_000);
+        const error = await result;
+        expect(error).toBeInstanceOf(AjoraError);
+        expect(error).toMatchObject({ kind: "network", status: undefined });
+        expect(fetchMock).toHaveBeenCalledTimes(3);
+      });
+
+      it("succeeds when a retry does", async () => {
+        fetchMock
+          .mockResolvedValueOnce(errJson(503, {}))
+          .mockResolvedValueOnce(okJson(page));
+        const result = createAgent().fetchHistory({ threadId: "thread-1" });
+        await vi.advanceTimersByTimeAsync(1_000);
+        await expect(result).resolves.toEqual(page);
+      });
+
+      it("leaves a long rate limit to the user", async () => {
+        fetchMock.mockResolvedValue(
+          new Response("{}", { status: 429, headers: { "Retry-After": "60" } }),
+        );
+        await expect(
+          createAgent().fetchHistory({ threadId: "thread-1" }),
+        ).rejects.toMatchObject({ kind: "rate_limit", retryAfterMs: 60_000 });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("stops waiting when the request is aborted", async () => {
+        fetchMock.mockRejectedValue(new Error("ECONNREFUSED"));
+        const controller = new AbortController();
+        const result = createAgent()
+          .fetchHistory({ threadId: "thread-1", signal: controller.signal })
+          .catch((e) => e);
+        await vi.advanceTimersByTimeAsync(10);
+        controller.abort();
+        expect(await result).toMatchObject({ kind: "aborted" });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("never sends a thread creation twice", async () => {
+        fetchMock.mockRejectedValue(new Error("ECONNRESET"));
+        await expect(createAgent().createThread({})).rejects.toMatchObject({
+          kind: "network",
+        });
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      });
     });
 
     it("throws when the response payload is malformed", async () => {
@@ -170,7 +215,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
       await expect(
         agent.fetchHistory({ threadId: "thread-1" }),
       ).rejects.toMatchObject({
-        name: "FetchHistoryError",
+        kind: "protocol",
         message: expect.stringContaining("malformed"),
       });
     });

@@ -202,6 +202,90 @@ describe("runtime agent streams", () => {
     );
   });
 
+  describe("failures", () => {
+    const setup = () => {
+      const core = new AjoraCore({});
+      const agent = createAgent();
+      core.addAgent__unsafe_dev_only({ id: "my agent", agent });
+      const onError = vi.fn();
+      core.subscribe({ onError });
+      return { agent, core, onError };
+    };
+
+    it("does not take a stream that ends before the run for a complete answer", async () => {
+      const { agent, core, onError } = setup();
+      const run = core.runAgent({ agent }).catch((e) => e);
+      await vi.waitFor(() => expect(streams).toHaveLength(1));
+      streams[0]!.send(
+        STARTED,
+        { type: "TEXT_MESSAGE_START", messageId: "m", role: "assistant" },
+        { type: "TEXT_MESSAGE_CONTENT", messageId: "m", delta: "Half an" },
+      );
+      await vi.waitFor(() =>
+        expect(agent.messages[0]).toMatchObject({ content: "Half an" }),
+      );
+      streams[0]!.close();
+      expect(await run).toMatchObject({
+        kind: "interrupted",
+        isRetryable: true,
+      });
+      expect(agent.messages[0]).toMatchObject({ content: "Half an" });
+      expect(onError).toHaveBeenCalledTimes(1);
+    });
+
+    it("answers a tool call that was cut off, so that the history stays valid", async () => {
+      const { agent, core } = setup();
+      const run = core.runAgent({ agent }).catch((e) => e);
+      await vi.waitFor(() => expect(streams).toHaveLength(1));
+      streams[0]!.send(
+        STARTED,
+        { type: "TOOL_CALL_START", toolCallId: "c", toolCallName: "search" },
+        { type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"q":' },
+      );
+      await vi.waitFor(() => expect(agent.messages).toHaveLength(1));
+      streams[0]!.close();
+      await run;
+      expect(agent.messages[1]).toMatchObject({
+        role: "tool",
+        toolCallId: "c",
+      });
+    });
+
+    it("reports an answer without any event", async () => {
+      const { agent, core } = setup();
+      const run = core.runAgent({ agent }).catch((e) => e);
+      await vi.waitFor(() => expect(streams).toHaveLength(1));
+      streams[0]!.close();
+      expect(await run).toMatchObject({ kind: "protocol" });
+    });
+
+    it("accepts a connect stream without events: the thread has no live run", async () => {
+      const { agent, core, onError } = setup();
+      const connect = core.connectAgent({ agent });
+      await vi.waitFor(() => expect(streams).toHaveLength(1));
+      streams[0]!.close();
+      await connect;
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("reports a refused request once, with its kind", async () => {
+      fetchMock.mockResolvedValue(
+        new Response(JSON.stringify({ message: "Slow down" }), {
+          status: 429,
+          headers: { "content-type": "application/json" },
+        }),
+      );
+      const { agent, core, onError } = setup();
+      const error = await core.runAgent({ agent }).catch((e) => e);
+      expect(error).toMatchObject({ kind: "rate_limit", status: 429 });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError.mock.calls[0]![0]).toMatchObject({
+        code: "agent_run_failed",
+        error,
+      });
+    });
+  });
+
   it.each([
     ["rest", "run", "https://runtime.example/agent/my%20agent/run"],
     ["rest", "connect", "https://runtime.example/agent/my%20agent/connect"],

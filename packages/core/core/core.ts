@@ -1,5 +1,5 @@
 import { AbstractAgent, Context, State } from "@ag-ui/client";
-import type { RuntimeModelInfo } from "../../shared";
+import { AjoraError, type RuntimeModelInfo } from "../../shared";
 import {
   FrontendTool,
   SuggestionsConfig,
@@ -185,20 +185,22 @@ export class AjoraCore {
   /**
    * Internal method used by delegate classes to emit errors
    */
-  private async emitError({
+  async emitError({
     error,
     code,
     context = {},
   }: {
-    error: Error;
+    error: unknown;
     code: AjoraCoreErrorCode;
     context?: Record<string, any>;
   }): Promise<void> {
+    const ajoraError = AjoraError.from(error);
+    if (ajoraError.kind === "aborted") return;
     await this.notifySubscribers(
       (subscriber) =>
         subscriber.onError?.({
           ajora: this,
-          error,
+          error: ajoraError,
           code,
           context,
         }),

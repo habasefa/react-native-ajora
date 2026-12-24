@@ -8,6 +8,7 @@ import {
   ToolCall,
 } from "@ag-ui/client";
 import { randomUUID, logger } from "../../shared";
+import { toRunError } from "../utils/run-error";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import {
   AjoraCoreErrorCode,
@@ -71,6 +72,8 @@ interface RunSession {
    * server sends twice (e.g. after a network hiccup) executes once.
    */
   executedToolCallIds: Set<string>;
+  /** The server ended the session's latest run with a RUN_ERROR event. */
+  hasRunError: boolean;
   /** Messages the agent already had when the session started. */
   priorMessageIds: Set<string>;
   /**
@@ -181,6 +184,12 @@ export class RunHandler {
     agent,
     modelId,
   }: AjoraCoreConnectAgentParams): Promise<RunAgentResult> {
+    // The agent has moved on from these sessions' thread. A tool that waits for
+    // the user there can no longer be answered, and would keep the run open.
+    for (const earlier of [...(this._sessions.get(agent) ?? [])]) {
+      if (earlier.threadId !== agent.threadId) earlier.controller.abort();
+    }
+
     const session = this.startSession(agent, modelId);
     try {
       let runAgentResult: RunAgentResult;
@@ -200,9 +209,10 @@ export class RunHandler {
             tools: this.buildFrontendTools(agent.agentId),
             ...this.abortControllerParameter(session),
           },
-          this.createAgentErrorSubscriber(agent),
+          this.createAgentErrorSubscriber(session),
         );
       } catch (error) {
+        if (session.controller.signal.aborted) throw error;
         const connectError =
           error instanceof Error ? error : new Error(String(error));
         const context: Record<string, any> = {};
@@ -261,6 +271,8 @@ export class RunHandler {
         limit,
         signal,
       });
+      // The agent may hold another thread by now.
+      if (signal?.aborted) return response;
 
       if (beforeMessageId === undefined) {
         // Initial load: merge server history with any messages the agent
@@ -357,6 +369,7 @@ export class RunHandler {
       modelId,
       followUpRuns: 0,
       executedToolCallIds,
+      hasRunError: false,
       priorMessageIds,
     };
 
@@ -421,6 +434,7 @@ export class RunHandler {
       };
     }
 
+    session.hasRunError = false;
     let runAgentResult: RunAgentResult;
     try {
       runAgentResult = await agent.runAgent(
@@ -430,9 +444,11 @@ export class RunHandler {
           context: Object.values(this.core.context),
           ...this.abortControllerParameter(session),
         },
-        this.createAgentErrorSubscriber(agent),
+        this.createAgentErrorSubscriber(session),
       );
     } catch (error) {
+      // Stopped on purpose, which is not a failure to report.
+      if (session.controller.signal.aborted) throw error;
       const runError =
         error instanceof Error ? error : new Error(String(error));
       const context: Record<string, any> = {};
@@ -462,6 +478,16 @@ export class RunHandler {
     const { newMessages } = runAgentResult;
     // Agent ID is guaranteed to be set by validateAndAssignAgentId
     const agentId = agent.agentId!;
+
+    // The app moved this agent to another thread, whose messages it holds now.
+    if (agent.threadId !== session.threadId) return runAgentResult;
+
+    if (session.hasRunError) {
+      // The calls of a failed run may be cut off, and the user decides whether
+      // it runs again.
+      this.resolveOpenToolCalls(session);
+      return runAgentResult;
+    }
 
     let needsFollowUp = false;
 
@@ -690,12 +716,15 @@ export class RunHandler {
   /**
    * Create an agent error subscriber
    */
-  private createAgentErrorSubscriber(agent: AbstractAgent): AgentSubscriber {
+  private createAgentErrorSubscriber(session: RunSession): AgentSubscriber {
+    const { agent } = session;
     const emitAgentError = async (
       error: Error,
       code: AjoraCoreErrorCode,
       extraContext: Record<string, any> = {},
     ) => {
+      // A stopped stream ends with an error, or with a RUN_ERROR event.
+      if (session.controller.signal.aborted) return;
       const context: Record<string, any> = { ...extraContext };
       if (agent.agentId) {
         context.agentId = agent.agentId;
@@ -714,26 +743,9 @@ export class RunHandler {
         });
       },
       onRunErrorEvent: async ({ event }) => {
-        const eventError =
-          event?.rawEvent instanceof Error
-            ? event.rawEvent
-            : event?.rawEvent?.error instanceof Error
-              ? event.rawEvent.error
-              : undefined;
-
-        const errorMessage =
-          typeof event?.rawEvent?.error === "string"
-            ? event.rawEvent.error
-            : (event?.message ?? "Agent run error");
-
-        const rawError = eventError ?? new Error(errorMessage);
-
-        if (event?.code && !(rawError as any).code) {
-          (rawError as any).code = event.code;
-        }
-
+        session.hasRunError = true;
         await emitAgentError(
-          rawError,
+          toRunError(event),
           AjoraCoreErrorCode.AGENT_RUN_ERROR_EVENT,
           {
             source: "onRunErrorEvent",

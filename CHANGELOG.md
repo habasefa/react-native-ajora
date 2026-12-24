@@ -12,11 +12,66 @@ project follows semantic versioning where practical during the pre-1.0 period.
   the top of the list and leaves room below it for the answer.
 - `onScroll`, `onScrollBeginDrag` and `onScrollEndDrag` on the `scrollView` slot
   report scrolling without replacing the list's own handling.
+- `AjoraChat` accepts `suggestions` to replace the configured ones, and
+  `textSelectable`.
+- `titleDescription` in a dynamic suggestions config tells the model what titles
+  to write.
+- The composer accepts `compactWhenIdle`, `disclaimerPlacement`,
+  `settingsButton`, `attachmentOptions`, `attachmentPicker`, and
+  `MentionSuggestionsComponent`.
+- `inputProps.isRunning` shows the stop button for runs that the app started.
+- Text renderers receive `streaming`. Their type is `AjoraTextRenderer`.
+- `uploadAttachment` can return a new `mimeType` and `displayName` for files that
+  the upload converted.
+- `iconFamilies` on `AjoraProvider` makes icon families available to suggestions
+  by name.
+- `toRunError()` turns a `RUN_ERROR` event into an `Error` with the event's code.
 
 ### Changed
 
 - `isStreaming` passed to a custom `scrollView` is now true for the whole run,
   not only after the first text of the answer.
+- Frontend tools called in a run that ends with `RUN_ERROR` are not executed.
+  Their calls get an error result, so that the conversation can continue.
+- "Try again" replaces the unfinished text of a failed answer. Completed tool
+  calls stay.
+- `react-native-gesture-handler` and `react-native-safe-area-context` are
+  declared peer dependencies. The installation guide already listed both.
+- **Breaking:** only Ionicons is built in. Suggestions with another `iconFamily`
+  need that family in `iconFamilies` on `AjoraProvider`; until then they show a
+  default icon. The 13 other icon packages are no longer peer dependencies.
+- **Breaking:** `iconFamily` on `AjoraChatInput.IconButton` takes the same names,
+  instead of `"material"` and `"feather"`.
+- `moti`, `expo-linear-gradient`, `react-native-svg` and
+  `@expo/react-native-action-sheet` are no longer peer dependencies, and
+  `react-dom` no longer has to be installed with them.
+- `AjoraChatView` passes the thinking indicator, the scroll button and the error
+  message to `children`, as its type always said.
+- The license names CopilotKit, from which parts of the code are derived.
+- `expo-linking` is no longer a peer dependency.
+- Light haptic ticks are limited to one every 100 ms, and use a tick that Android
+  phones without fine vibration control can play.
+- Display math has the background color of code.
+- `expo-haptics` is declared as an optional peer dependency.
+- Tests are no longer part of the published package.
+
+### Removed
+
+- 13 dependencies that no code used, among them `ai`, `@google/genai`,
+  `@modelcontextprotocol/sdk` and two packages with native code.
+- Options that never had an effect: `agentTypes`, `selectedAgentType` and
+  `onAgentTypeChange` on `AjoraChatInput`, `icons` on `AttachmentSheet` and
+  `modelId` on `useSuggestions`.
+- More options that never had an effect. On `AjoraChat`: `onMessageAction`,
+  `onSendSuccess`, `onTypingStart`, `onTypingEnd`, `onScrollToTop`,
+  `onScrollToBottom`, `onAttachmentAdd` and `onAttachmentRemove`. On
+  `AjoraChatView`: `containerStyle`, `messageListStyle`, `inputContainerStyle`,
+  `userBubbleStyle`, `assistantBubbleStyle`, `suggestionContainerStyle`,
+  `scrollContentStyle`, `Message`, `Bubble`, `Avatar`, `EmptyState`,
+  `LoadingState`, `ThinkingIndicator`, `ErrorMessage` and `Suggestion`. On
+  `AjoraChatInput`: `darkMode`. The slots do what these promised; see
+  [Style overrides](docs/chat-ui.md#style-overrides).
+- `colorMode` on `AjoraChatSuggestionShimmer`. Use `colors`.
 
 ### Fixed
 
@@ -26,6 +81,37 @@ project follows semantic versioning where practical during the pre-1.0 period.
   composer.
 - Only a drag stops the list from following an answer. Corrections made by the
   list itself no longer do.
+- An error that the server reports partway through an answer is shown with "Try
+  again" and passed to `onSendError`. The answer used to just end.
+- Activity messages render instead of crashing the chat.
+- Tools given to the provider's `humanInTheLoop` wait for the person's answer.
+  They used to return an empty result at once.
+- Stopping a run no longer reports an error to the core's `onError`.
+- Switching threads closes the previous request at once, and ends a tool that
+  waits for an answer there instead of leaving the composer busy.
+- History loads again after a connection that failed at first succeeds, and it
+  loads in React's StrictMode.
+- Connecting to a runtime that never answers fails after 15 seconds and is
+  retried.
+- Agent IDs with special characters work with `connectAgent` over REST.
+- Copying a user message works from its copy button, and for messages with
+  attachments.
+- Bottom sheets in `AjoraPopup` respond to gestures on Android.
+- Mentions in sent messages show as `@Name`, not as the composer's markup.
+- `icons.attachment`, `icons.settings` and `icons.microphone` on the composer
+  have an effect.
+- `getMentionPlainString` and `getMentionValue` have an effect.
+- A component passed as `text` to `AjoraChatLoadingState` renders.
+- A `contentContainerStyle` on the `scrollView` slot keeps the space below the last
+  message, and an error no longer touches the suggestions under it.
+- Text sits in the middle of a user's bubble, not low.
+- Screen readers announce "Try again" as a button, without its icon.
+- The mention list scrolls when it is long, and responds to touches on Android.
+- Sideways drags on tables, code, and formulas no longer move the sidebar's
+  sheet.
+- The header of `AjoraPopup` stays below the status bar and the camera cutout.
+- A jump to the end is repeated when it arrives before Android has laid out the
+  new content. A run error could stay partly hidden below the screen.
 
 ## [0.1.11] - 2026-12-24
 

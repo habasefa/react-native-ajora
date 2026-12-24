@@ -120,14 +120,17 @@ and `system`; resolve `system` in your app before choosing a base theme.
 
 ## Direct style overrides
 
-For local exceptions, use chat style props:
+For local exceptions, pass a `style` to the slot of that part:
 
 ```tsx
 <AjoraChat
-  containerStyle={{ backgroundColor: colors.background }}
-  inputContainerStyle={{ paddingHorizontal: 16 }}
-  userBubbleStyle={{ borderRadius: 18 }}
-  assistantBubbleStyle={{ borderRadius: 18 }}
+  style={{ backgroundColor: "#F7F7F5" }}
+  scrollView={{ contentContainerStyle: { paddingHorizontal: 8 } }}
+  inputProps={{ style: { paddingHorizontal: 8 } }}
+  messageView={{
+    userMessage: { messageRenderer: { style: { borderRadius: 16 } } },
+    assistantMessage: { markdownRenderer: { style: { paddingHorizontal: 8 } } },
+  }}
 />
 ```
 
@@ -233,7 +236,8 @@ cancellation, retry state, and sends the resulting remote URL in the message.
 
 The uploader contract is:
 
-1. Resolve `{ url, key? }` after the file is available to the runtime.
+1. Resolve `{ url, key? }` after the file is available to the runtime. Add
+   `mimeType` and `displayName` if the upload converted the file.
 2. Call `onProgress` with values from `0` to `100`.
 3. Observe `signal` and reject with an `AbortError` when canceled.
 4. Reject with a normal `Error` for retryable failures. The attachment then

@@ -1,5 +1,4 @@
 import React from "react";
-import { StyleProp, ViewStyle } from "react-native";
 
 /**
  * Union for slot values.
@@ -35,7 +34,7 @@ type SlotElements<S> = { [K in keyof S]: React.ReactElement };
 
 export type WithSlots<
   S extends Record<string, React.ComponentType<any>>,
-  Rest = {},
+  Rest = object,
 > = {
   /** Per‑slot overrides */
   [K in keyof S]?: SlotValue<S[K]>;

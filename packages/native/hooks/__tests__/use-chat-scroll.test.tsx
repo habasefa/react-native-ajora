@@ -168,6 +168,44 @@ describe("following", () => {
     ]);
   });
 
+  it("repeats a jump that did not arrive, but not forever", () => {
+    setup();
+    run(() => current.handleScroll(scrolled(400)));
+    frame();
+    scrollToOffset.mockClear();
+    run(() => current.handleContentSizeChange(390, 1045));
+    frame();
+    frame();
+    expect(scrollToOffset.mock.calls).toEqual([
+      [{ offset: 445, animated: false }],
+      [{ offset: 445, animated: false }],
+    ]);
+    run(() => current.handleScroll(scrolled(445, 1045)));
+    for (let i = 0; i < 5; i++) frame();
+    expect(scrollToOffset).toHaveBeenCalledTimes(2);
+
+    run(() => current.handleContentSizeChange(390, 1100));
+    for (let i = 0; i < 60; i++) frame();
+    expect(scrollToOffset).toHaveBeenCalledTimes(2 + 11);
+  });
+
+  it("finishes an animated scroll that was interrupted", () => {
+    setup();
+    run(() => current.handleScroll(scrolled(100)));
+    run(() => current.scrollToBottom());
+    frame();
+    scrollToOffset.mockClear();
+    run(() => {
+      current.handleScroll(scrolled(200));
+      current.handleMomentumScrollEnd();
+    });
+    frame();
+    expect(scrollToOffset).toHaveBeenCalledWith({
+      offset: 400,
+      animated: false,
+    });
+  });
+
   it("does not restart a scroll that is still on its way", () => {
     setup();
     scrollToOffset.mockClear();

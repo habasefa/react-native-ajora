@@ -218,6 +218,77 @@ describe("useHistory", () => {
     });
   });
 
+  describe("after an outage", () => {
+    const setStatus = (status: string) =>
+      mockUseAjora.mockReturnValue({
+        ajora: {
+          loadHistory: loadHistoryMock,
+          runtimeUrl: "https://runtime.example",
+          runtimeConnectionStatus: status,
+        },
+      });
+
+    it("loads into the agent that replaces the provisional one", async () => {
+      setStatus("error");
+      loadHistoryMock.mockRejectedValueOnce(new Error("offline"));
+      const view = render(<TestComponent threadId="t" />);
+      await act(async () => {});
+      expect(hookResult.error?.message).toBe("offline");
+
+      const realAgent = { ...fakeAgent, setMessages: vi.fn() };
+      setStatus("connected");
+      mockUseAgent.mockReturnValue({ agent: realAgent });
+      await act(async () => view.rerender(<TestComponent threadId="t" />));
+
+      expect(loadHistoryMock).toHaveBeenCalledTimes(2);
+      expect(loadHistoryMock.mock.lastCall![0].agent).toBe(realAgent);
+      expect(realAgent.setMessages).not.toHaveBeenCalled();
+      expect(hookResult.error).toBeNull();
+    });
+
+    it("tries again when the load failed but the agent stayed", async () => {
+      setStatus("error");
+      loadHistoryMock.mockRejectedValueOnce(new Error("offline"));
+      const view = render(<TestComponent threadId="t" />);
+      await act(async () => {});
+
+      setStatus("connected");
+      await act(async () => view.rerender(<TestComponent threadId="t" />));
+      await act(async () => view.rerender(<TestComponent threadId="t" />));
+
+      expect(loadHistoryMock).toHaveBeenCalledTimes(2);
+    });
+
+    it("lets a load in progress finish when only the status changes", async () => {
+      setStatus("error");
+      let finish!: (value: unknown) => void;
+      loadHistoryMock.mockReturnValueOnce(new Promise((r) => (finish = r)));
+      const view = render(<TestComponent threadId="t" />);
+
+      setStatus("connected");
+      await act(async () => view.rerender(<TestComponent threadId="t" />));
+      expect(loadHistoryMock).toHaveBeenCalledTimes(1);
+      expect(loadHistoryMock.mock.calls[0]![0].signal.aborted).toBe(false);
+
+      await act(async () =>
+        finish({ messages: [], hasMore: true, oldestMessageId: "m" }),
+      );
+      expect(hookResult.isLoading).toBe(false);
+      expect(hookResult.hasMore).toBe(true);
+    });
+  });
+
+  it("loads in StrictMode, which replays effects", async () => {
+    render(
+      <React.StrictMode>
+        <TestComponent threadId="t" />
+      </React.StrictMode>,
+    );
+    await act(async () => {});
+    expect(loadHistoryMock.mock.lastCall![0].signal.aborted).toBe(false);
+    expect(hookResult.isLoading).toBe(false);
+  });
+
   describe("reload", () => {
     it("re-fetches the initial page for the current thread", async () => {
       loadHistoryMock.mockResolvedValue({

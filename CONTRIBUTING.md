@@ -36,13 +36,17 @@ npm ci
 Run the checks relevant to your change:
 
 ```bash
+npm run typecheck
+npm run lint
 npm test
 npm run build
-npm run lint
+npm run check:package
 ```
 
-`npm run build` compiles TypeScript into the ignored `lib/` directory and is
-the main package-level type check. Tests use Vitest.
+`npm run build` compiles TypeScript into the ignored `lib/` directory.
+`npm run check:package` then checks what would be published: its entry points,
+its declared dependencies, and its size. Every pull request runs all of these
+and bundles the example app for Android and iOS.
 
 Validate documentation changes before opening a pull request:
 

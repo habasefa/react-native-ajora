@@ -1,31 +1,27 @@
-// @ts-nocheck
-import React, { useCallback, useMemo } from "react";
+import React, { useMemo } from "react";
 import {
   View,
-  ScrollView,
   StyleProp,
   ViewStyle,
   StyleSheet,
-  NativeSyntheticEvent,
-  NativeScrollEvent,
   Pressable,
   ActivityIndicator,
   Text,
 } from "react-native";
-import { FlashList, FlashListRef } from "@shopify/flash-list";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import {
   KeyboardProvider,
   useReanimatedKeyboardAnimation,
 } from "react-native-keyboard-controller";
-import Ionicons from "@react-native-vector-icons/ionicons/static";
 import { WithSlots, renderSlot } from "../../lib/slots";
 import AjoraChatInput, { AjoraChatInputProps } from "./AjoraChatInput";
 import { Suggestion } from "../../../core";
 import { AssistantMessage, Message } from "@ag-ui/core";
-import AjoraChatSuggestionView, {
-  AjoraChatSuggestionViewProps,
-} from "./AjoraChatSuggestionView";
+import AjoraChatSuggestionView from "./AjoraChatSuggestionView";
+import {
+  AjoraChatScrollToBottomButton,
+  AjoraChatScrollView,
+} from "./AjoraChatScrollView";
 import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
   dedupeMessagesById,
@@ -34,14 +30,15 @@ import AjoraChatMessageView, {
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
 import AjoraChatEmptyState from "./AjoraChatEmptyState";
 import AjoraChatLoadingState from "./AjoraChatLoadingState";
-import AjoraChatErrorMessage, {
-  AjoraChatErrorMessageProps,
-} from "./AjoraChatErrorMessage";
+import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
 import { SheetHost } from "../sheets/SheetHost";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
-import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
+import {
+  AjoraChatDefaultLabels,
+  useAjoraChatConfiguration,
+} from "../../providers/AjoraChatConfigurationProvider";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
-import { useChatScroll } from "../../hooks/use-chat-scroll";
+import type { AjoraTextRenderer } from "../../types";
 
 // ============================================================================
 // Types
@@ -61,6 +58,10 @@ export type AjoraChatViewProps = WithSlots<
   },
   {
     messages?: Message[];
+    /** Whether a run is in progress. */
+    isRunning?: boolean;
+    /** Whether the conversation is being loaded. */
+    isLoading?: boolean;
     inputProps?: Partial<Omit<AjoraChatInputProps, "children">>;
     error?: string | null;
     /** Callback to retry the agent run upon an error */
@@ -86,11 +87,11 @@ export type AjoraChatViewProps = WithSlots<
     onMessageLongPress?: (message: Message) => void;
     /** Renderer applied to both user and assistant messages unless a
         side-specific renderer is provided. */
-    textRenderer?: (props: { content: string }) => React.ReactNode;
+    textRenderer?: AjoraTextRenderer;
     /** Overrides `textRenderer` for user messages only. */
-    userTextRenderer?: (props: { content: string }) => React.ReactNode;
+    userTextRenderer?: AjoraTextRenderer;
     /** Overrides `textRenderer` for assistant messages only. */
-    assistantTextRenderer?: (props: { content: string }) => React.ReactNode;
+    assistantTextRenderer?: AjoraTextRenderer;
     style?: StyleProp<ViewStyle>;
 
     // ========================================================================
@@ -115,290 +116,8 @@ export type AjoraChatViewProps = WithSlots<
      *  `onLoadEarlier` on scroll-to-top and remembers per-thread scroll
      *  position across thread switches. */
     threadId?: string;
-
-    // ========================================================================
-    // Style Props for Direct Customization
-    // ========================================================================
-
-    /** Style override for the main container */
-    containerStyle?: StyleProp<ViewStyle>;
-    /** Style override for the message list area */
-    messageListStyle?: StyleProp<ViewStyle>;
-    /** Style override for the input container at the bottom */
-    inputContainerStyle?: StyleProp<ViewStyle>;
-    /** Style override for user message bubbles */
-    userBubbleStyle?: StyleProp<ViewStyle>;
-    /** Style override for assistant message bubbles */
-    assistantBubbleStyle?: StyleProp<ViewStyle>;
-    /** Style override for the suggestions container */
-    suggestionContainerStyle?: StyleProp<ViewStyle>;
-    /** Style override for the scroll view content */
-    scrollContentStyle?: StyleProp<ViewStyle>;
-
-    // ========================================================================
-    // Component Override Props
-    // ========================================================================
-
-    /** Custom message component */
-    Message?: (props: { message: Message; index: number }) => React.ReactNode;
-    /** Custom bubble wrapper component */
-    Bubble?: (props: {
-      message: Message;
-      isUser: boolean;
-      children: React.ReactNode;
-    }) => React.ReactNode;
-    /** Custom avatar component */
-    Avatar?: (props: {
-      role: "user" | "assistant";
-      size?: number;
-    }) => React.ReactNode;
-    /** Custom empty state component */
-    EmptyState?: () => React.ReactNode;
-    /** Custom loading state component */
-    LoadingState?: () => React.ReactNode;
-    /** Custom thinking indicator component */
-    ThinkingIndicator?: () => React.ReactNode;
-    /** Custom error message component */
-    ErrorMessage?: (props: AjoraChatErrorMessageProps) => React.ReactNode;
-    /** Custom suggestion component */
-    Suggestion?: (props: {
-      suggestion: Suggestion;
-      onPress: () => void;
-    }) => React.ReactNode;
   }
 >;
-
-// ============================================================================
-// Scroll To Bottom Button Component
-// ============================================================================
-
-interface AjoraChatScrollToBottomButtonProps {
-  onPress: () => void;
-  visible: boolean;
-  style?: StyleProp<ViewStyle>;
-}
-
-export function AjoraChatScrollToBottomButton({
-  onPress,
-  visible,
-  style,
-}: AjoraChatScrollToBottomButtonProps) {
-  const theme = useAjoraTheme();
-
-  if (!visible) return null;
-
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        styles.scrollToBottomButton,
-        {
-          backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.border,
-        },
-        style,
-      ]}
-      accessibilityLabel="Scroll to bottom"
-      accessibilityRole="button"
-    >
-      <Ionicons
-        name="chevron-down"
-        size={20}
-        color={theme.colors.iconDefault}
-      />
-    </Pressable>
-  );
-}
-
-// ============================================================================
-// Auto-Scroll ScrollView Component
-// ============================================================================
-
-interface AjoraChatScrollViewProps {
-  /** Follow new and growing content until the user scrolls away. */
-  autoScroll?: boolean;
-  /** Whether a run is in progress. */
-  isStreaming?: boolean;
-  /** Move each new question to the top and leave room below it for the
-   *  answer, instead of keeping the end of the list in view. */
-  anchorLatestUserMessage?: boolean;
-  /** Called after the list's own handling, for example to hide a header. */
-  onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  onScrollEndDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
-  /** The full message array. Used for FlashList virtualization (`data`)
-   *  and to detect new questions in `useChatScroll`. */
-  messages?: Message[];
-  /** Per-message render function. Receives one already-deduped message
-   *  plus its index and returns the cell content. The default callsite
-   *  produces this via `useRenderMessage` from `AjoraChatMessageView`. */
-  renderMessage?: (
-    message: Message,
-    index: number,
-  ) => React.ReactElement | null;
-  /** Rendered above the virtualized message list (banners: history error,
-   *  load-earlier). Stays visible during scroll like a non-sticky header. */
-  listHeaderComponent?: React.ReactElement | null;
-  /** Rendered below the virtualized message list (thinking indicator,
-   *  run-error, suggestions). */
-  listFooterComponent?: React.ReactElement | null;
-  scrollToBottomButton?: React.ReactElement | null;
-  showScrollToBottomButton?: boolean;
-  style?: StyleProp<ViewStyle>;
-  contentContainerStyle?: StyleProp<ViewStyle>;
-  /** Fired when the user scrolls into the top threshold. Wired by the
-   *  parent to `loadEarlierMessages` so pagination is automatic. */
-  onScrolledToTop?: () => void;
-  /** Active thread id. Enables per-thread scroll-position memory. */
-  threadId?: string;
-  /** Optional custom scroll component for the underlying FlashList. Used by
-   *  BottomSheet-hosted chat views to wire FlashList's scroll events into
-   *  @gorhom/bottom-sheet via `useBottomSheetScrollableCreator`, so vertical
-   *  pans inside the list scroll the list instead of dragging the sheet. */
-  renderScrollComponent?: any;
-}
-
-/** Percentages and animated values cannot be resolved here. */
-const toPoints = (value: unknown): number =>
-  typeof value === "number" ? value : 0;
-
-export function AjoraChatScrollView({
-  autoScroll = true,
-  isStreaming = false,
-  anchorLatestUserMessage = false,
-  onScroll,
-  onScrollBeginDrag,
-  onScrollEndDrag,
-  messages = [],
-  renderMessage,
-  listHeaderComponent,
-  listFooterComponent,
-  scrollToBottomButton,
-  showScrollToBottomButton = true,
-  style,
-  contentContainerStyle,
-  onScrolledToTop,
-  threadId,
-  renderScrollComponent,
-}: AjoraChatScrollViewProps) {
-  const contentStyle = StyleSheet.flatten(contentContainerStyle) ?? {};
-  const verticalPadding =
-    contentStyle.paddingVertical ?? contentStyle.padding ?? 0;
-  const {
-    scrollViewRef,
-    isAtBottom,
-    bottomSpacer,
-    scrollToBottom,
-    handleScroll,
-    handleContentSizeChange,
-    handleLayout,
-    handleFooterLayout,
-    handleSpacerLayout,
-    handleScrollBeginDrag,
-    handleScrollEndDrag,
-    handleMomentumScrollBegin,
-    handleMomentumScrollEnd,
-    handleCommitLayout,
-  } = useChatScroll({
-    enabled: autoScroll,
-    isStreaming,
-    messages,
-    onScrolledToTop,
-    threadId,
-    anchorLatestUserMessage,
-    topInset: toPoints(contentStyle.paddingTop ?? verticalPadding),
-    bottomInset: toPoints(contentStyle.paddingBottom ?? verticalPadding),
-  });
-
-  // Measured apart from the messages: an indicator, an error or suggestions
-  // must also scroll into view, and they take up some of the reserved room.
-  const footer = useMemo(
-    () => (
-      <View>
-        <View onLayout={handleFooterLayout}>{listFooterComponent}</View>
-        <View style={{ height: bottomSpacer }} onLayout={handleSpacerLayout} />
-      </View>
-    ),
-    [bottomSpacer, handleFooterLayout, handleSpacerLayout, listFooterComponent],
-  );
-
-  const shouldShowButton = showScrollToBottomButton && !isAtBottom;
-
-  // FlashList requires a stable per-item key. Message ids are unique after
-  // dedup at the callsite, but we guard with the index fallback in case a
-  // consumer's renderMessage handles non-Message data.
-  const keyExtractor = useCallback(
-    (item: Message, index: number) =>
-      (item && (item.id as string)) ?? `idx-${index}`,
-    [],
-  );
-
-  // FlashList's renderItem unwraps the `{item, index}` wrapper for the
-  // upstream renderMessage signature. Returns null if no renderer is wired
-  // — defensive, since AjoraChatViewInner always provides one.
-  const renderItem = useCallback(
-    ({ item, index }: { item: Message; index: number }) =>
-      renderMessage ? renderMessage(item, index) : null,
-    [renderMessage],
-  );
-
-  return (
-    <View style={[styles.scrollViewWrapper, style]}>
-      <FlashList
-        ref={scrollViewRef as React.RefObject<FlashListRef<Message>>}
-        data={messages}
-        renderItem={renderItem}
-        keyExtractor={keyExtractor}
-        ListHeaderComponent={listHeaderComponent ?? undefined}
-        ListFooterComponent={footer}
-        contentContainerStyle={contentContainerStyle as any}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator
-        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          handleScroll(event);
-          onScroll?.(event);
-        }}
-        onScrollBeginDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          handleScrollBeginDrag();
-          onScrollBeginDrag?.(event);
-        }}
-        onScrollEndDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          handleScrollEndDrag();
-          onScrollEndDrag?.(event);
-        }}
-        onMomentumScrollBegin={handleMomentumScrollBegin}
-        onMomentumScrollEnd={handleMomentumScrollEnd}
-        onContentSizeChange={handleContentSizeChange}
-        onLayout={handleLayout}
-        onCommitLayoutEffect={handleCommitLayout}
-        scrollEventThrottle={16}
-        renderScrollComponent={renderScrollComponent}
-        // FlashList's chat-mode anchoring. `startRenderingFromBottom`
-        // pins fresh threads to the latest message. We intentionally leave
-        // bottom autoscroll to `useChatScroll`, which can honor a user's
-        // upward read gesture during streaming.
-        maintainVisibleContentPosition={{
-          // It pads short content at the top without counting the footer, so
-          // it would count reserved room twice.
-          startRenderingFromBottom: !(anchorLatestUserMessage && isStreaming),
-        }}
-      />
-
-      {/* Scroll to bottom button */}
-      {scrollToBottomButton ? (
-        React.cloneElement(scrollToBottomButton as React.ReactElement, {
-          onPress: () => scrollToBottom(true),
-          visible: shouldShowButton,
-        })
-      ) : (
-        <AjoraChatScrollToBottomButton
-          onPress={() => scrollToBottom(true)}
-          visible={shouldShowButton}
-        />
-      )}
-    </View>
-  );
-}
 
 // ============================================================================
 // Inner Component (with keyboard animation)
@@ -457,6 +176,15 @@ function AjoraChatViewInner({
   // here. They win over the view's own props, as in every other slot.
   const messageViewProps: Partial<AjoraChatMessageViewProps> =
     messageView && typeof messageView === "object" ? messageView : {};
+  const isMessageViewIgnored = typeof messageView === "function" && !children;
+  React.useEffect(() => {
+    if (process.env.NODE_ENV !== "production" && isMessageViewIgnored) {
+      console.warn(
+        "[ajora] A component given as `messageView` is only rendered through `children`. " +
+          "Pass `messageView={{ assistantMessage, userMessage }}` to change the rows, or use `chatView`.",
+      );
+    }
+  }, [isMessageViewIgnored]);
 
   // Keyboard animation using react-native-keyboard-controller
   const keyboard = useReanimatedKeyboardAnimation();
@@ -715,11 +443,20 @@ function AjoraChatViewInner({
   // FlashList footer: thinking indicator → run-error → suggestions.
   // Order matches the previous DOM order inside `AjoraChatMessageView` so
   // visual behavior is unchanged.
+  const showDisclaimer =
+    inputProps?.disclaimerPlacement === "list" && !isEmpty && !isRunning;
   const ListFooter = (
     <>
       {BoundThinkingIndicator}
       {BoundRunErrorMessage}
       {BoundSuggestionView}
+      {showDisclaimer ? (
+        <Text
+          style={[styles.disclaimer, { color: theme.colors.placeholder }]}
+        >
+          {(chatConfig?.labels ?? AjoraChatDefaultLabels).chatDisclaimerText}
+        </Text>
+      ) : null}
     </>
   );
 
@@ -733,7 +470,6 @@ function AjoraChatViewInner({
     listFooterComponent: ListFooter,
     scrollToBottomButton: BoundScrollToBottomButton,
     showScrollToBottomButton: true,
-    contentContainerStyle: styles.scrollViewContent,
     onScrolledToTop: autoPageOnTop,
     threadId,
   });
@@ -746,6 +482,9 @@ function AjoraChatViewInner({
       suggestionView: BoundSuggestionView ?? <></>,
       emptyState: BoundEmptyState ?? <></>,
       loadingState: BoundLoadingState ?? <></>,
+      thinkingIndicator: BoundThinkingIndicator ?? <></>,
+      scrollToBottomButton: BoundScrollToBottomButton ?? <></>,
+      errorMessage: BoundRunErrorMessage ?? <></>,
     });
   }
 
@@ -817,46 +556,16 @@ const styles = StyleSheet.create({
   emptyStateContainer: {
     flex: 1,
   },
-  scrollViewWrapper: {
-    flex: 1,
-    position: "relative",
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollViewContent: {
-    paddingBottom: 16,
-  },
-  messageList: {
-    paddingBottom: 20,
+  disclaimer: {
+    fontSize: 12,
+    marginTop: 12,
+    paddingHorizontal: 16,
+    opacity: 0.7,
   },
   bottomContainer: {
     backgroundColor: "transparent",
     paddingHorizontal: 8,
     marginBottom: 8,
-  },
-  suggestionList: {
-    maxHeight: 60,
-    marginBottom: 8,
-  },
-  suggestionListContent: {
-    paddingHorizontal: 16,
-  },
-  scrollToBottomButton: {
-    position: "absolute",
-    bottom: 16,
-    right: 16,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 4,
-    borderWidth: 1,
   },
   loadEarlierButton: {
     alignSelf: "center",

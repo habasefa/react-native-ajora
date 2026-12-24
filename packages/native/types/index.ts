@@ -6,3 +6,4 @@ export * from "./human-in-the-loop";
 export * from "./defineToolCallRenderer";
 export * from "./error";
 export * from "./thinking";
+export * from "./text-renderer";

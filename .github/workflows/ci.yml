@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - dev
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Types
+            run: npx tsc --noEmit
+          - name: Lint
+            run: npm run lint
+          - name: Tests
+            run: npm test
+          - name: Package
+            run: npm run build && npm run check:package
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: ${{ matrix.name }}
+        run: ${{ matrix.run }}
+
+  example:
+    name: Example app
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Build the library
+        run: npm ci && npm run build
+
+      # Installs the packed library, as an app from npm would.
+      - name: Install the example app
+        run: npm install
+        working-directory: example-app
+
+      - name: Check types
+        run: npx tsc --noEmit
+        working-directory: example-app
+
+      - name: Bundle for Android and iOS
+        run: npx expo export --platform android --platform ios
+        working-directory: example-app

@@ -119,7 +119,7 @@ export function createMarkdownStyles(
     link: { color: linkColor, underline: true },
     table: { borderColor },
     thematicBreak: { color: borderColor, height: 1 },
-    math: { color: textColor },
+    math: { color: textColor, backgroundColor: codeBg },
     inlineMath: { color: textColor },
     taskList: { checkedColor: linkColor, borderColor },
   };

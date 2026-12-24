@@ -115,8 +115,9 @@ export function AjoraSidebarView({
   // mounted under <BottomSheet> below.
   const bottomSheetScrollable = useBottomSheetScrollableCreator();
 
+  const consumerScrollView = (props as AjoraChatViewProps).scrollView;
   const scrollViewSlot = useMemo(() => {
-    const userSlot = (props as AjoraChatViewProps).scrollView;
+    const userSlot = consumerScrollView;
     // No consumer override — inject our BottomSheet-aware scroller.
     if (userSlot === undefined || userSlot === null) {
       return { renderScrollComponent: bottomSheetScrollable };
@@ -129,7 +130,7 @@ export function AjoraSidebarView({
     // Full component/string override — respect it. The consumer is on the
     // hook for BottomSheet compatibility.
     return userSlot;
-  }, [bottomSheetScrollable, (props as AjoraChatViewProps).scrollView]);
+  }, [bottomSheetScrollable, consumerScrollView]);
 
   // Sync configuration state → sheet
   useEffect(() => {
@@ -209,6 +210,9 @@ export function AjoraSidebarView({
           // empty with no way to reopen. Driving the index from `isOpen`
           // routes that case through the supported mount animation instead.
           index={isOpen ? 0 : -1}
+          // Sideways drags belong to tables, code and formulas in messages.
+          activeOffsetY={[-10, 10]}
+          failOffsetX={[-10, 10]}
           snapPoints={SNAP_POINTS}
           onChange={handleSheetChange}
           backdropComponent={renderBackdrop}

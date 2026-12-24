@@ -69,6 +69,9 @@ export interface AjoraChatConfigurationValue {
 
   isModalOpen: boolean;
   setModalOpen: (open: boolean) => void;
+
+  /** See `textSelectable` on `AjoraChat`. */
+  textSelectable?: boolean;
 }
 
 // Create the configuration context
@@ -85,13 +88,23 @@ export interface AjoraChatConfigurationProviderProps {
   modelId?: string;
 
   isModalDefaultOpen?: boolean;
+  textSelectable?: boolean;
 }
 
 // Provider component
 export const AjoraChatConfigurationProvider: React.FC<
   AjoraChatConfigurationProviderProps
-> = ({ children, labels, agentId, threadId, modelId, isModalDefaultOpen }) => {
+> = ({
+  children,
+  labels,
+  agentId,
+  threadId,
+  modelId,
+  isModalDefaultOpen,
+  textSelectable,
+}) => {
   const parentConfig = useContext(AjoraChatConfiguration);
+  const resolvedTextSelectable = textSelectable ?? parentConfig?.textSelectable;
 
   const mergedLabels: AjoraChatLabels = useMemo(
     () => ({
@@ -132,6 +145,7 @@ export const AjoraChatConfigurationProvider: React.FC<
       modelId: resolvedModelId,
       isModalOpen: resolvedIsModalOpen,
       setModalOpen: resolvedSetModalOpen,
+      textSelectable: resolvedTextSelectable,
     }),
     [
       mergedLabels,
@@ -140,6 +154,7 @@ export const AjoraChatConfigurationProvider: React.FC<
       resolvedModelId,
       resolvedIsModalOpen,
       resolvedSetModalOpen,
+      resolvedTextSelectable,
     ],
   );
 

@@ -34,10 +34,6 @@ export interface AttachmentOption {
   icon: IoniconsIconName;
 }
 
-export interface AttachmentSheetIcons {
-  close?: React.ReactNode;
-}
-
 export interface AttachmentSheetProps {
   /** Callback when an attachment option is selected */
   onSelect?: (type: AttachmentType) => void;
@@ -47,9 +43,6 @@ export interface AttachmentSheetProps {
   options?: AttachmentOption[];
   /** Test ID for testing */
   testID?: string;
-
-  /** Custom icons */
-  icons?: AttachmentSheetIcons;
 
   // --- Style Overrides ---
   /** Style for the sheet container (top-level) */
@@ -134,7 +127,6 @@ export const AttachmentSheet = forwardRef<
     onClose,
     options = DEFAULT_ATTACHMENT_OPTIONS,
     testID = "attachment-sheet",
-    icons: customIcons,
     containerStyle,
     sheetContentStyle,
     sheetHeaderStyle,

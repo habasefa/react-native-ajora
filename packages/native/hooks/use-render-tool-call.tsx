@@ -104,7 +104,7 @@ const ToolCallRenderer = React.memo(
 
 /**
  * Hook that returns a function to render tool calls based on the render functions
- * defined in CopilotKitProvider.
+ * defined in AjoraProvider.
  *
  * @returns A function that takes a tool call and optional tool message and returns the rendered component
  */
@@ -125,7 +125,7 @@ export function useRenderToolCall() {
     () => ajora.renderToolCalls,
   );
 
-  // Note: executingToolCallIds is now provided by CopilotKitProvider context.
+  // Note: executingToolCallIds is now provided by the AjoraProvider context.
   // This is critical for HITL reconnection: when connecting to a thread with
   // pending tool calls, the onToolExecutionStart event fires before child components
   // mount. By tracking at the provider level, the executing state is already

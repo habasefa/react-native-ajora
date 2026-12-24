@@ -37,9 +37,8 @@
     }
   },
   "include": [
-    "legacy",
     "packages",
     "./types.d.ts"
   ],
-  "exclude": ["node_modules", "legacy/__tests__", "example/node_modules", "lib"]
+  "exclude": ["node_modules", "lib"]
 }

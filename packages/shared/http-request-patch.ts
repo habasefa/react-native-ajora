@@ -198,7 +198,7 @@ export function patchedRunHttpRequest(
 
           (async () => {
             try {
-              while (true) {
+              for (;;) {
                 const { done, value } = await reader.read();
                 if (done) break;
                 const dataEvent: HttpEvent = {

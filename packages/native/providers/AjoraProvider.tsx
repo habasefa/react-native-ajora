@@ -17,6 +17,10 @@ import {
 import { AbstractAgent } from "@ag-ui/client";
 import { AjoraCoreReact } from "../lib/react-core";
 import {
+  createHumanInTheLoopRenderer,
+  createHumanRequests,
+} from "../lib/human-in-the-loop";
+import {
   ReactToolCallRenderer,
   ReactActivityMessageRenderer,
   ReactCustomMessageRenderer,
@@ -27,6 +31,10 @@ import type {
   AttachmentLimits,
   UploadAttachmentFn,
 } from "../lib/uploader";
+import {
+  AjoraIconFamiliesProvider,
+  type AjoraIconFamilies,
+} from "../lib/icons";
 import {
   AjoraPreferencesProvider,
   DEFAULT_AJORA_PREFERENCES,
@@ -110,7 +118,15 @@ export interface AjoraProviderProps {
    * unless the consumer opts in. Never forwarded to the runtime.
    */
   preferences?: Partial<AjoraRuntimePreferences>;
+  /**
+   * Icon components that suggestions and icon buttons can use by name, for
+   * example `{ MaterialIcons }` for `iconFamily: "MaterialIcons"`. Ionicons is
+   * built in.
+   */
+  iconFamilies?: AjoraIconFamilies;
 }
+
+const EMPTY_ICON_FAMILIES: AjoraIconFamilies = {};
 
 // Stable defaults — inline `= {}` creates a new object every render, which
 // destabilises useEffect/useMemo dependency arrays and causes infinite
@@ -137,6 +153,8 @@ function useStableArrayProp<T>(
     ) {
       console.error(warningMessage);
     }
+    // `isMeaningfulChange` is written inline and never changes its meaning.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, warningMessage]);
 
   return value;
@@ -158,6 +176,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   attachmentLimits,
   maxFollowUpRuns,
   preferences,
+  iconFamilies = EMPTY_ICON_FAMILIES,
 }) => {
   const renderToolCallsList = useStableArrayProp<ReactToolCallRenderer<any>>(
     renderToolCalls,
@@ -213,20 +232,14 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     const processedRenderToolCalls: ReactToolCallRenderer<unknown>[] = [];
 
     humanInTheLoopList.forEach((tool) => {
+      const requests = createHumanRequests();
       const frontendTool: FrontendTool = {
         name: tool.name,
         description: tool.description,
         parameters: tool.parameters,
         followUp: tool.followUp,
         ...(tool.agentId && { agentId: tool.agentId }),
-        handler: async () => {
-          return new Promise((resolve) => {
-            console.warn(
-              `Human-in-the-loop tool '${tool.name}' called but no interactive handler is set up.`
-            );
-            resolve(undefined);
-          });
-        },
+        handler: requests.handler,
       };
       processedTools.push(frontendTool);
 
@@ -234,7 +247,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
         processedRenderToolCalls.push({
           name: tool.name,
           args: tool.parameters!,
-          render: tool.render,
+          render: createHumanInTheLoopRenderer(tool, requests),
           ...(tool.agentId && { agentId: tool.agentId }),
         } as ReactToolCallRenderer<unknown>);
       }
@@ -284,6 +297,8 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     });
 
     return ajora;
+    // The effect below applies the other props to the existing core.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     allTools,
     allRenderToolCalls,
@@ -371,7 +386,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     ajora.setHeaders(headers);
     ajora.setProperties(properties);
     ajora.setAgents__unsafe_dev_only(agents);
-  }, [chatApiEndpoint, headers, properties, agents, useSingleEndpoint]);
+  }, [ajora, chatApiEndpoint, headers, properties, agents, useSingleEndpoint]);
 
   // Stops the core's background connection retries. When StrictMode replays the
   // effects, the setRuntimeUrl call above resumes them.
@@ -382,12 +397,11 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   // Resolve once per change of the individual fields rather than per
   // `preferences` object identity — callers commonly pass an inline
   // `{{ hapticsEnabled }}` literal, which is a new reference every render.
+  const hapticsEnabled =
+    preferences?.hapticsEnabled ?? DEFAULT_AJORA_PREFERENCES.hapticsEnabled;
   const resolvedPreferences = useMemo<AjoraRuntimePreferences>(
-    () => ({
-      ...DEFAULT_AJORA_PREFERENCES,
-      ...(preferences ?? {}),
-    }),
-    [preferences?.hapticsEnabled],
+    () => ({ hapticsEnabled }),
+    [hapticsEnabled],
   );
 
   const contextValue = useMemo<AjoraContextValue>(
@@ -412,7 +426,9 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   return (
     <AjoraContext.Provider value={contextValue}>
       <AjoraPreferencesProvider value={resolvedPreferences}>
-        {children}
+        <AjoraIconFamiliesProvider value={iconFamilies}>
+          {children}
+        </AjoraIconFamiliesProvider>
       </AjoraPreferencesProvider>
     </AjoraContext.Provider>
   );

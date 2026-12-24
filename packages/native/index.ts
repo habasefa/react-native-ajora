@@ -22,3 +22,9 @@ export * from "./lib/slots";
 export * from "./lib/react-core";
 export * from "./lib/fileSystem";
 export * from "./lib/uploader";
+export {
+  AjoraIcon,
+  type AjoraIconProps,
+  type AjoraIconComponent,
+  type AjoraIconFamilies,
+} from "./lib/icons";

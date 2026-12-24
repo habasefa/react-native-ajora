@@ -9,6 +9,8 @@
  * specifier — without changing runtime behaviour.
  */
 export interface OptionalHaptics {
+  performAndroidHapticsAsync?: (type: string) => Promise<void>;
+  AndroidHaptics?: { Keyboard_Tap: string };
   impactAsync?: (style: string) => Promise<void>;
   notificationAsync?: (type: string) => Promise<void>;
   ImpactFeedbackStyle?: { Light: string; Medium: string; Heavy: string };

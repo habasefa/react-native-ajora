@@ -26,7 +26,7 @@ class EventEmittingMockAgent extends AbstractAgent {
     });
   }
 
-  public run(input: RunAgentInput): any {
+  public run(_input: RunAgentInput): any {
     // Not used in these tests
     throw new Error("run() should not be called in these tests");
   }

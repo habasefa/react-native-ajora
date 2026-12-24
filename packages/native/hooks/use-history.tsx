@@ -74,10 +74,7 @@ export function useHistory({
   activeThreadRef.current = threadId;
 
   // Capture mutable refs to ajora/agent/pageSize so the initial-load effect
-  // can read the latest values without listing them as dependencies. The
-  // `agent` reference in particular flips during `runtimeConnectionStatus`
-  // transitions; if we put it in deps the effect would re-fire and call
-  // `loadHistory` repeatedly, racing with anything the user typed.
+  // can read the latest values without listing them as dependencies.
   const ajoraRef = useRef(ajora);
   ajoraRef.current = ajora;
   const agentRef = useRef(agent);
@@ -89,10 +86,12 @@ export function useHistory({
   hasMoreRef.current = hasMore;
   oldestMessageIdRef.current = oldestMessageId;
 
-  // Track which threadId we've already kicked off a load for. We never want
-  // to fire the initial load more than once for the same threadId — repeated
-  // loads can clobber in-memory messages added by the user between fetches.
-  const loadedThreadRef = useRef<string | null | undefined>(null);
+  // What the initial load was last started for. It runs once per thread and
+  // agent: a repeated load could clobber messages added in the meantime.
+  const loadedRef = useRef<{ threadId: string; agent: unknown } | null>(null);
+  const hasFailedRef = useRef(false);
+  // The thread whose messages the agent may still hold.
+  const shownThreadRef = useRef<string | null>(null);
 
   // Two independent AbortControllers so `runInitialLoad` and `loadMore` don't
   // clobber each other's cancellation. Previously both wrote to a single
@@ -133,6 +132,7 @@ export function useHistory({
     setIsLoadingMore(false);
     setIsLoading(true);
     setError(null);
+    hasFailedRef.current = false;
     try {
       const response = await ajoraRef.current.loadHistory({
         agent: agentRef.current,
@@ -146,23 +146,40 @@ export function useHistory({
     } catch (err) {
       if (controller.signal.aborted) return; // intentionally cancelled
       if (activeThreadRef.current !== target) return; // stale
+      hasFailedRef.current = true;
       setError(err instanceof Error ? err : new Error(String(err)));
       setHasMore(false);
       setOldestMessageId(null);
     } finally {
-      if (activeThreadRef.current === target) {
+      // A load that replaced this one is still in progress.
+      if (
+        activeThreadRef.current === target &&
+        initialAbortRef.current === controller
+      ) {
         setIsLoading(false);
       }
     }
   }, []);
 
+  // Abort when the thread changes or the hook unmounts. Forgetting the load lets
+  // StrictMode, which replays this cleanup, start it again.
+  useEffect(
+    () => () => {
+      abortAllInFlight();
+      loadedRef.current = null;
+    },
+    [threadId],
+  );
+
   // Initial load on threadId change. Waits for the runtime to be ready so
-  // we use the real agent, not the provisional stub. Re-fires when
-  // `runtimeReady` flips to true for the current threadId.
+  // we use the real agent, not the provisional stub. Runs again when a
+  // connection made after an outage replaces the agent, or when the load had
+  // failed during that outage.
+  const isConnected =
+    runtimeStatus === AjoraCoreRuntimeConnectionStatus.Connected;
   useEffect(() => {
     if (!threadId) {
-      abortAllInFlight();
-      loadedThreadRef.current = null;
+      shownThreadRef.current = null;
       setIsLoading(false);
       setIsLoadingMore(false);
       setHasMore(false);
@@ -173,27 +190,27 @@ export function useHistory({
     if (!runtimeReady) {
       return;
     }
-    if (loadedThreadRef.current === threadId) {
+    const loaded = loadedRef.current;
+    if (
+      loaded?.threadId === threadId &&
+      loaded.agent === agent &&
+      !(isConnected && hasFailedRef.current)
+    ) {
       return;
     }
     // Switching from a previously-loaded thread: drop the prior thread's
     // messages so they don't flash in the new thread while the initial load
     // is in flight — and so a brand-new thread (server returns 0 messages)
     // actually starts empty instead of inheriting the prior conversation.
-    // The first-mount case (loadedThreadRef === null) is left alone so that
-    // messages populated by a concurrent connectAgent are preserved by
-    // loadHistory's merge logic.
-    if (loadedThreadRef.current && loadedThreadRef.current !== threadId) {
-      agentRef.current?.setMessages?.([]);
+    // The first-mount case is left alone so that messages populated by a
+    // concurrent connectAgent are preserved by loadHistory's merge logic.
+    if (shownThreadRef.current && shownThreadRef.current !== threadId) {
+      agent.setMessages?.([]);
     }
-    loadedThreadRef.current = threadId;
+    shownThreadRef.current = threadId;
+    loadedRef.current = { threadId, agent };
     void runInitialLoad(threadId);
-
-    return () => {
-      abortAllInFlight();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [threadId, runtimeReady]);
+  }, [threadId, runtimeReady, isConnected, agent, runInitialLoad]);
 
   const loadMore = useCallback(async () => {
     const target = activeThreadRef.current;

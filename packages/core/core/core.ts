@@ -3,7 +3,6 @@ import type { RuntimeModelInfo } from "../../shared";
 import {
   FrontendTool,
   SuggestionsConfig,
-  Suggestion,
   AjoraRuntimeTransport,
 } from "../types";
 import { AgentRegistry, AjoraCoreAddAgentParams } from "./agent-registry";

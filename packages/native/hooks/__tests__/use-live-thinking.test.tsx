@@ -8,6 +8,7 @@ import { useAjora } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
 import { AgentSubscriber, EventType } from "@ag-ui/client";
 
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("../../providers/AjoraProvider", () => ({
   useAjora: vi.fn(),
 }));

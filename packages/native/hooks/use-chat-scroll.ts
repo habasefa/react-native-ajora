@@ -20,6 +20,8 @@ const AT_BOTTOM_DISTANCE = 100;
 const RESUME_FOLLOWING_DISTANCE = 4;
 /** Within this distance of the start, earlier messages are requested. */
 const NEAR_TOP_DISTANCE = 200;
+/** Frames in which a jump that did not arrive is repeated. */
+const MAX_SCROLL_RETRIES = 10;
 
 export interface UseChatScrollOptions {
   /** Follow new and growing content. */
@@ -96,6 +98,11 @@ export function useChatScroll({
   const explicitScroll = useRef(false);
   /** The end being scrolled to, so that it is not requested twice. */
   const requestedEnd = useRef<number | null>(null);
+  /**
+   * The platform cuts a jump short when it arrives before the new content is
+   * mounted, and sends no event for it. So jumps are checked in the next frames.
+   */
+  const retries = useRef(0);
   const seeding = useRef(false);
   const scrollRevision = useRef(0);
 
@@ -185,6 +192,8 @@ export function useChatScroll({
       anchorPending.current = undefined;
       animateNext.current = false;
       requestedEnd.current = target;
+      retries.current = MAX_SCROLL_RETRIES;
+      schedule();
       return;
     }
 
@@ -203,14 +212,19 @@ export function useChatScroll({
       enabled &&
       following.current &&
       distance > 1 &&
-      requestedEnd.current !== end;
+      (requestedEnd.current !== end || retries.current > 0);
     if (interacting.current) return;
     if (shouldFollow || explicitScroll.current) {
+      const animated = animateNext.current;
+      if (animated) retries.current = 0;
+      else if (requestedEnd.current !== end) retries.current = MAX_SCROLL_RETRIES;
+      else if (retries.current > 0) retries.current--;
       requestedEnd.current = end;
       gestureStarted.current = false;
       // scrollToEnd may first run an asynchronous scrollToIndex, which can
       // land after a drag or a new question. This offset is already measured.
-      list.scrollToOffset({ offset: end, animated: animateNext.current });
+      list.scrollToOffset({ offset: end, animated });
+      if (retries.current > 0) schedule();
     }
     animateNext.current = false;
     explicitScroll.current = false;
@@ -307,6 +321,8 @@ export function useChatScroll({
   }, []);
   const settle = useCallback(() => {
     interacting.current = false;
+    // An animated scroll can be interrupted before it arrives.
+    requestedEnd.current = null;
     // A drag on content too short to move sends no scroll events.
     const { viewport, content, offset } = metrics.current;
     const distance = Math.max(0, content - viewport) - offset;

@@ -3,7 +3,6 @@ import {
   logger,
   RuntimeInfo,
   RuntimeModelInfo,
-  AgentDescription,
 } from "../../shared";
 import { ProxiedAjoraRuntimeAgent } from "../agent";
 import type { AjoraCore } from "./core";
@@ -21,6 +20,7 @@ export interface AjoraCoreAddAgentParams {
 
 const RETRY_BASE_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 30_000;
+const INFO_TIMEOUT_MS = 15_000;
 
 /** The runtime answered a `/info` request with an error status. */
 class RuntimeInfoError extends Error {
@@ -447,7 +447,30 @@ export class AgentRegistry {
     }
   }
 
+  /** A server that accepts the connection but never answers counts as failed. */
   private async fetchRuntimeInfo(): Promise<RuntimeInfo> {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        this.requestRuntimeInfo(controller.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(
+              new Error(
+                `Runtime info request got no answer within ${INFO_TIMEOUT_MS}ms`,
+              ),
+            );
+            controller.abort();
+          }, INFO_TIMEOUT_MS);
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  private async requestRuntimeInfo(signal: AbortSignal): Promise<RuntimeInfo> {
     if (!this.runtimeUrl) {
       throw new Error("Runtime URL is not set");
     }
@@ -466,6 +489,7 @@ export class AgentRegistry {
         method: "POST",
         headers,
         body: JSON.stringify({ method: "info" }),
+        signal,
       });
       if ("ok" in response && !(response as Response).ok) {
         throw new RuntimeInfoError(response.status);
@@ -475,6 +499,7 @@ export class AgentRegistry {
 
     const response = await fetch(`${this.runtimeUrl}/info`, {
       headers,
+      signal,
     });
     if ("ok" in response && !(response as Response).ok) {
       throw new RuntimeInfoError(response.status);

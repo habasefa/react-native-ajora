@@ -1,9 +1,6 @@
 import { ToolCall } from "@ag-ui/client";
 import { z } from "zod";
 import type Ionicons from "@react-native-vector-icons/ionicons/static";
-import type MaterialIcons from "@react-native-vector-icons/material-icons/static";
-import type MaterialCommunityIcons from "@react-native-vector-icons/material-design-icons/static";
-import type Feather from "@react-native-vector-icons/feather/static";
 import type { ComponentProps } from "react";
 
 /**
@@ -53,38 +50,16 @@ export type FrontendTool<
 };
 
 /**
- * Supported icon families from the scoped React Native Vector Icons packages.
- * Limited to most commonly used families for optimal TypeScript performance.
+ * `"Ionicons"` is built in. Every other name is one that the app gave to
+ * `AjoraProvider` in `iconFamilies`.
  */
-export type IconFamily =
-  | "Ionicons"
-  | "MaterialIcons"
-  | "MaterialCommunityIcons"
-  | "Feather";
+export type IconFamily = "Ionicons" | (string & {});
 
-/**
- * Icon name types extracted from component props (gives proper literal types)
- */
 export type IoniconsName = ComponentProps<typeof Ionicons>["name"];
-export type MaterialIconsName = ComponentProps<typeof MaterialIcons>["name"];
-export type MaterialCommunityIconsName = ComponentProps<
-  typeof MaterialCommunityIcons
->["name"];
-export type FeatherName = ComponentProps<typeof Feather>["name"];
 
-/**
- * Union of all valid icon names from the supported icon packages.
- * Note: Due to TypeScript limitations with large unions, some icon names might not autocomplete.
- */
-export type IconName =
-  | IoniconsName
-  | MaterialIconsName
-  | MaterialCommunityIconsName
-  | FeatherName;
+/** Ionicons names autocomplete; names from other families are plain strings. */
+export type IconName = IoniconsName | (string & {});
 
-/**
- * Suggestion with type-safe icon and iconFamily support.
- */
 export type Suggestion = {
   /** Optional unique identifier for the suggestion */
   id?: string;
@@ -94,7 +69,7 @@ export type Suggestion = {
   isLoading?: boolean;
   /** Icon name from the configured icon family */
   icon?: IconName;
-  /** Scoped React Native Vector Icons family */
+  /** Family of `icon`. Defaults to the built-in Ionicons. */
   iconFamily?: IconFamily;
 };
 
@@ -109,6 +84,11 @@ export type DynamicSuggestionsConfig = {
    * A prompt or instructions for the GPT to generate suggestions.
    */
   instructions: string;
+  /**
+   * Tells the model what a suggestion's `title` should look like. By default it
+   * is asked for a short button label.
+   */
+  titleDescription?: string;
   /**
    * The minimum number of suggestions to generate. Defaults to `1`.
    * @default 1

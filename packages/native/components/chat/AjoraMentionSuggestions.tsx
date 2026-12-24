@@ -9,6 +9,8 @@ import {
   TextStyle,
   Platform,
   ActivityIndicator,
+  ScrollView,
+  useWindowDimensions,
 } from "react-native";
 import { SuggestionsProvidedProps } from "react-native-controlled-mentions";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
@@ -38,13 +40,13 @@ export interface AjoraMentionSuggestionsTheme {
   };
 }
 
-export interface AjoraMentionSuggestionsProps extends Omit<
-  SuggestionsProvidedProps,
-  "onSelect"
-> {
+export interface AjoraMentionSuggestionsProps
+  extends Omit<SuggestionsProvidedProps, "onSelect"> {
   suggestions?: MentionSuggestion[];
   theme?: AjoraMentionSuggestionsTheme;
   onSelect: (suggestion: MentionSuggestion) => void;
+  /** Height from which the list scrolls. Defaults to 260, and never takes more
+   *  than a quarter of the window. */
   maxHeight?: number;
   loading?: boolean;
   SuggestionItem?: React.ComponentType<any>;
@@ -59,7 +61,9 @@ export const AjoraMentionSuggestions: FC<AjoraMentionSuggestionsProps> = ({
   loading,
   SuggestionItem,
   maxSuggestions = 6,
+  maxHeight = 260,
 }) => {
+  const { height: windowHeight } = useWindowDimensions();
   const globalTheme = useAjoraTheme();
 
   const colors = {
@@ -101,59 +105,67 @@ export const AjoraMentionSuggestions: FC<AjoraMentionSuggestionsProps> = ({
           <ActivityIndicator color={colors.text} />
         </View>
       ) : (
-        filteredSuggestions.map((one) => {
-          if (SuggestionItem) {
+        // Without `handled`, the first tap only closes the keyboard.
+        <ScrollView
+          key={keyword}
+          style={{ maxHeight: Math.min(maxHeight, windowHeight / 4) }}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+        >
+          {filteredSuggestions.map((one) => {
+            if (SuggestionItem) {
+              return (
+                <Pressable key={one.id} onPress={() => onSelect(one)}>
+                  <SuggestionItem item={one} onSelect={onSelect} />
+                </Pressable>
+              );
+            }
             return (
-              <Pressable key={one.id} onPress={() => onSelect(one)}>
-                <SuggestionItem item={one} onSelect={onSelect} />
-              </Pressable>
-            );
-          }
-          return (
-            <Pressable
-              key={one.id}
-              onPress={() => onSelect(one)}
-              style={({ pressed }) => [
-                styles.item,
-                pressed && { backgroundColor: colors.highlight },
-                customTheme?.item,
-              ]}
-            >
-              <View style={styles.contentContainer}>
-                {one.icon && (
-                  <Ionicons
-                    name={one.icon}
-                    size={20}
-                    color={colors.text}
-                    style={styles.icon}
-                  />
-                )}
-                <View>
-                  <Text
-                    style={[
-                      styles.name,
-                      { color: colors.text },
-                      customTheme?.itemText,
-                    ]}
-                  >
-                    {one.name}
-                  </Text>
-                  {one.subtitle && (
+              <Pressable
+                key={one.id}
+                onPress={() => onSelect(one)}
+                style={({ pressed }) => [
+                  styles.item,
+                  pressed && { backgroundColor: colors.highlight },
+                  customTheme?.item,
+                ]}
+              >
+                <View style={styles.contentContainer}>
+                  {one.icon && (
+                    <Ionicons
+                      name={one.icon}
+                      size={20}
+                      color={colors.text}
+                      style={styles.icon}
+                    />
+                  )}
+                  <View>
                     <Text
                       style={[
-                        styles.subtitle,
-                        { color: colors.subtitle },
-                        customTheme?.itemSubtitle,
+                        styles.name,
+                        { color: colors.text },
+                        customTheme?.itemText,
                       ]}
                     >
-                      {one.subtitle}
+                      {one.name}
                     </Text>
-                  )}
+                    {one.subtitle && (
+                      <Text
+                        style={[
+                          styles.subtitle,
+                          { color: colors.subtitle },
+                          customTheme?.itemSubtitle,
+                        ]}
+                      >
+                        {one.subtitle}
+                      </Text>
+                    )}
+                  </View>
                 </View>
-              </View>
-            </Pressable>
-          );
-        })
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       )}
     </View>
   );
@@ -161,11 +173,10 @@ export const AjoraMentionSuggestions: FC<AjoraMentionSuggestionsProps> = ({
 
 const styles = StyleSheet.create({
   container: {
-    position: "absolute",
-    bottom: "100%",
-    left: 0,
-    right: 0,
-    marginBottom: 16,
+    // In the layout, not floating above it: Android delivers no touches to
+    // children outside their parent.
+    width: "100%",
+    marginBottom: 8,
     borderRadius: 12,
     borderWidth: 1,
     overflow: "hidden",

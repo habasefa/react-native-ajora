@@ -1,9 +1,12 @@
 import { useCallback, useRef } from "react";
+import { Platform } from "react-native";
 import { useAjoraPreferences } from "../providers/ajora-preferences";
 import { haptics as Haptics } from "../lib/optional-haptics";
 
-// expo-haptics is itself a no-op on web, so no react-native Platform check is
-// needed (and importing react-native here would break the node-env tests).
+// A streaming answer ticks for every mounted chat, so ticks are limited across
+// all of them, and dropped instead of queued.
+const MIN_TICK_INTERVAL_MS = 100;
+let lastTickAt = -Infinity;
 
 // Swallow rejections: expo-haptics rejects on platforms where the effect is
 // unavailable (e.g. web, some emulators). A buzz failing must never surface.
@@ -12,7 +15,8 @@ const safe = (p: Promise<void> | undefined) => {
 };
 
 export interface AjoraHaptics {
-  /** Light tap — streaming ticks, toolbar button presses, regenerate. */
+  /** Light tap — streaming ticks, toolbar button presses, regenerate. At most
+   *  one every 100 ms. */
   impactLight: () => void;
   /** Medium tap — discrete affirmative actions (thumbs up/down). */
   impactMedium: () => void;
@@ -40,6 +44,20 @@ export function useAjoraHaptics(): AjoraHaptics {
 
   const impactLight = useCallback(() => {
     if (!enabledRef.current || !Haptics.impactAsync || !Haptics.ImpactFeedbackStyle) {
+      return;
+    }
+    const now = Date.now();
+    if (now - lastTickAt < MIN_TICK_INTERVAL_MS) return;
+    lastTickAt = now;
+    // Many Android phones cannot play light impacts and stay silent.
+    if (
+      Platform.OS === "android" &&
+      Haptics.performAndroidHapticsAsync &&
+      Haptics.AndroidHaptics
+    ) {
+      safe(
+        Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Keyboard_Tap),
+      );
       return;
     }
     safe(Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));

@@ -75,20 +75,22 @@ not a child of a small, clipped view.
 
 ## Common chat props
 
-| Prop                    | Type                           | Purpose                                            |
-| ----------------------- | ------------------------------ | -------------------------------------------------- |
-| `agentId`               | `string`                       | Selects the runtime agent; defaults to `"default"` |
-| `threadId`              | `string`                       | Selects or creates a conversation                  |
-| `modelId`               | `string`                       | Selects the runtime model                          |
-| `labels`                | `Partial<AjoraChatLabels>`     | Replaces bundled accessibility and UI copy         |
-| `starterSuggestions`    | `Suggestion[]`                 | Shows static suggestions in the empty state        |
-| `isLoading`             | `boolean`                      | Shows app-owned initialization/loading state       |
-| `isModalDefaultOpen`    | `boolean`                      | Sets the initial popup/sidebar state               |
-| `inputProps`            | `Partial<AjoraChatInputProps>` | Controls composer text, pickers, and icons         |
-| `style`                 | `ViewStyle`                    | Overrides the root chat style                      |
-| `textRenderer`          | function                       | Renders both message roles                         |
-| `userTextRenderer`      | function                       | Renders only user message text                     |
-| `assistantTextRenderer` | function                       | Renders only assistant message text                |
+| Prop                    | Type                           | Purpose                                             |
+| ----------------------- | ------------------------------ | --------------------------------------------------- |
+| `agentId`               | `string`                       | Selects the runtime agent; defaults to `"default"`  |
+| `threadId`              | `string`                       | Selects or creates a conversation                   |
+| `modelId`               | `string`                       | Selects the runtime model                           |
+| `labels`                | `Partial<AjoraChatLabels>`     | Replaces bundled accessibility and UI copy          |
+| `starterSuggestions`    | `Suggestion[]`                 | Shows static suggestions in the empty state         |
+| `suggestions`           | `Suggestion[]`                 | Replaces the configured suggestions after an answer |
+| `textSelectable`        | `boolean`                      | Allows or prevents selecting message text           |
+| `isLoading`             | `boolean`                      | Shows app-owned initialization/loading state        |
+| `isModalDefaultOpen`    | `boolean`                      | Sets the initial popup/sidebar state                |
+| `inputProps`            | `Partial<AjoraChatInputProps>` | Controls composer text, pickers, and icons          |
+| `style`                 | `ViewStyle`                    | Overrides the root chat style                       |
+| `textRenderer`          | function                       | Renders both message roles                          |
+| `userTextRenderer`      | function                       | Renders only user message text                      |
+| `assistantTextRenderer` | function                       | Renders only assistant message text                 |
 
 See the [API reference](api-reference.md) for the complete public prop list.
 
@@ -119,6 +121,17 @@ const starters: Suggestion[] = [
 <AjoraChat starterSuggestions={starters} />;
 ```
 
+Ionicons is built in. To use another icon family, install its package and give it
+to the provider under the name that you use as `iconFamily`:
+
+```tsx
+import MaterialIcons from "@react-native-vector-icons/material-icons";
+
+<AjoraProvider runtimeUrl={runtimeUrl} iconFamilies={{ MaterialIcons }}>
+  {children}
+</AjoraProvider>;
+```
+
 Dynamic suggestions are configured with a hook mounted under the provider:
 
 ```tsx
@@ -137,7 +150,12 @@ function SupportSuggestions() {
 
 The config can be static (`suggestions`) or dynamic (`instructions`). Use
 `available: "disabled"` to turn suggestions off. Scope a config with
-`consumerAgentId` when multiple agents are on the same screen.
+`consumerAgentId` when multiple agents are on the same screen. A dynamic config
+asks for short button labels as titles; set `titleDescription` to ask for
+something else.
+
+If your app has its own suggestions, for example saved with the conversation,
+pass them as `suggestions`. An empty array shows none.
 
 ## History
 
@@ -194,6 +212,21 @@ Use `inputProps` for common controls:
   }}
 />
 ```
+
+Other options change its shape or replace one part of it:
+
+- `compactWhenIdle` shrinks the composer to one row while it is empty and not
+  focused.
+- `disclaimerPlacement="list"` moves the disclaimer to the end of the
+  conversation.
+- `attachmentOptions` changes the choices in the attachment sheet.
+  `attachmentPicker` replaces the sheet; files chosen through its `onSelect` are
+  still checked and uploaded by Ajora.
+- `icons` replaces single icons: `send`, `stop`, `attachment`, `model`,
+  `settings`, and `microphone`.
+- `settingsButton` replaces the settings button and its agent picker.
+- `MentionSuggestionsComponent` replaces the list of mention suggestions.
+- `isRunning` shows the stop button for a run that your app started itself.
 
 For a fully custom composer, pass the `input` slot. A slot component receives
 the normal `AjoraChatInputProps`, including Ajora's send and stop handlers:
@@ -260,24 +293,28 @@ messages while keeping user text plain:
 />
 ```
 
+`assistantTextRenderer` also receives `streaming`, which is true while the answer
+is still being written.
+
 Keep renderers pure and memoized. They may be called repeatedly while tokens
 stream into the current assistant message.
 
 ## Style overrides
 
-Use the theme for design-system consistency:
+Use the [theme](theming-and-customization.md) for your design system. For a single
+part, pass a `style` to its slot:
 
 ```tsx
 <AjoraChat
-  containerStyle={{ backgroundColor: "#F7F7F5" }}
-  userBubbleStyle={{ borderRadius: 16 }}
-  assistantBubbleStyle={{ borderRadius: 16 }}
+  style={{ backgroundColor: "#F7F7F5" }}
+  scrollView={{ contentContainerStyle: { paddingHorizontal: 8 } }}
+  inputProps={{ style: { paddingHorizontal: 8 } }}
+  messageView={{
+    userMessage: { messageRenderer: { style: { borderRadius: 16 } } },
+    assistantMessage: { markdownRenderer: { style: { paddingHorizontal: 8 } } },
+  }}
 />
 ```
-
-Available direct style props include `containerStyle`, `messageListStyle`,
-`inputContainerStyle`, `userBubbleStyle`, `assistantBubbleStyle`,
-`suggestionContainerStyle`, and `scrollContentStyle`.
 
 ## Scrolling
 
@@ -322,7 +359,11 @@ The bundled chat catches run failures, shows the error, and calls
 - If the run never started, the text and uploaded attachments return to the
   composer and the message leaves the transcript. Sending again is the retry.
 - If the run had started, or the user has already begun another message, the
-  message stays in the transcript and the error offers "Try again".
+  message stays in the transcript and the error offers "Try again". Retrying
+  replaces the unfinished answer but keeps completed tool calls.
+
+A `RUN_ERROR` event from the server counts as a failure too, and its `code` is on
+the error that `onSendError` receives.
 
 A run that the user stops is not a failure: no error is shown and `onSendError`
 is not called. Use the callback for telemetry without replacing the built-in

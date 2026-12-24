@@ -2,11 +2,12 @@
  * @vitest-environment jsdom
  */
 import React from "react";
-import { render, cleanup, act } from "@testing-library/react";
+import { render, cleanup } from "@testing-library/react";
 import { useAgent, UseAgentUpdate } from "../use-agent";
 import { useAjora } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
 
+vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("../../providers/AjoraProvider", () => ({
   useAjora: vi.fn(),
 }));
@@ -23,14 +24,12 @@ describe("useAgent", () => {
   let subscribeMock: ReturnType<typeof vi.fn>;
   let unsubscribeMock: ReturnType<typeof vi.fn>;
   let getAgentMock: ReturnType<typeof vi.fn>;
-  let lastSubscriber: any;
 
   const fakeAgent = {
     agentId: "test-agent",
     messages: [],
     isRunning: false,
-    subscribe: vi.fn((handlers: any) => {
-      lastSubscriber = handlers;
+    subscribe: vi.fn((_handlers: any) => {
       return { unsubscribe: unsubscribeMock };
     }),
   };

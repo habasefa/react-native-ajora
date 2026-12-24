@@ -12,7 +12,9 @@ const toDomProps = ({
   accessibilityState,
   disabled,
   className,
+  accessibilityElementsHidden,
 }: any) => ({
+  "aria-hidden": accessibilityElementsHidden || undefined,
   "data-testid": testID,
   "aria-label": accessibilityLabel,
   title: accessibilityHint,
@@ -44,13 +46,18 @@ const Pressable = ({ children, onPress, onLongPress, ...props }: any) =>
   );
 
 const TextInput = React.forwardRef(
-  ({ value, onChangeText, placeholder, editable, ...props }: any, ref: any) => {
+  (
+    { value, onChangeText, placeholder, editable, onFocus, onBlur, ...props }: any,
+    ref: any,
+  ) => {
     React.useImperativeHandle(ref, () => ({ focus() {}, blur() {} }));
     return React.createElement("textarea", {
       ...toDomProps(props),
       value: value ?? "",
       placeholder,
       readOnly: editable === false,
+      onFocus,
+      onBlur,
       onChange: (event: any) => onChangeText?.(event.target.value),
     });
   },
@@ -109,6 +116,13 @@ export const reactNative = {
     delay: animation,
   },
 };
+
+export const safeArea = {
+  SafeAreaProvider: box("div"),
+  SafeAreaView: box("div"),
+};
+
+export const gestureHandler = { GestureHandlerRootView: box("div") };
 
 export const flashList = {
   FlashList: React.forwardRef(
@@ -185,6 +199,7 @@ export const bottomSheet = {
 export const reanimated = {
   default: { View: box("div") },
   useAnimatedStyle: () => ({}),
+  useReducedMotion: () => false,
 };
 
 export const keyboardController = {

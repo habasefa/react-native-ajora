@@ -1,4 +1,4 @@
-import { AbstractAgent, Message, Tool, Context } from "@ag-ui/client";
+import { AbstractAgent, Message, Tool } from "@ag-ui/client";
 import { randomUUID, partialJSONParse } from "../../shared";
 import type { AjoraCoreFriendsAccess } from "./core-types";
 import {
@@ -207,7 +207,7 @@ export class SuggestionEngine {
               function: { name: "ajoraSuggest" },
             },
           },
-          tools: [SUGGEST_TOOL],
+          tools: [createSuggestTool(config.titleDescription)],
         },
         {
           onMessagesChanged: ({ messages }: { messages: Message[] }) => {
@@ -512,7 +512,9 @@ function isStaticSuggestionsConfig(
 /**
  * The tool definition for AI-generated suggestions
  */
-const SUGGEST_TOOL: Tool = {
+const createSuggestTool = (
+  titleDescription = "The title of the suggestion. This is shown as a button and should be short.",
+): Tool => ({
   name: "ajoraSuggest",
   description: "Suggest what the user could say next",
   parameters: {
@@ -526,8 +528,7 @@ const SUGGEST_TOOL: Tool = {
           properties: {
             title: {
               type: "string",
-              description:
-                "The title of the suggestion. This is shown as a button and should be short.",
+              description: titleDescription,
             },
             message: {
               type: "string",
@@ -542,4 +543,4 @@ const SUGGEST_TOOL: Tool = {
     },
     required: ["suggestions"],
   },
-};
+});

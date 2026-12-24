@@ -368,42 +368,6 @@ describe("AjoraProvider", () => {
       const renderToolCalls = args?.renderToolCalls as Array<{ name: string; render: unknown }>;
       const match = renderToolCalls.find(rc => rc.name === "approvalTool");
       expect(match).toBeDefined();
-      expect(match?.render).toBe(TestComponent);
-    });
-
-    it("creates placeholder handlers that warn on invocation", async () => {
-      const TestComponent: React.FC = () => null;
-      const humanInTheLoopTools: ReactHumanInTheLoop[] = [
-        {
-          name: "interactiveTool",
-          description: "Interactive tool",
-          parameters: z.object({ data: z.string() }),
-          render: TestComponent,
-        },
-      ];
-
-      renderHook(() => useAjora(), {
-        wrapper: ({ children }) => (
-          <AjoraProvider
-            runtimeUrl='http://localhost:3000'
-            humanInTheLoop={humanInTheLoopTools}
-          >
-            {children}
-          </AjoraProvider>
-        ),
-      });
-
-      const args = getLastConstructorArgs();
-      const tools = args?.tools as Array<{ name: string; handler: (a: unknown) => Promise<unknown> }>;
-      const tool = tools.find(t => t.name === "interactiveTool");
-
-      await tool!.handler({ data: "test" });
-
-      expect(consoleWarnSpy).toHaveBeenCalledWith(
-        expect.stringContaining(
-          "Human-in-the-loop tool 'interactiveTool' called"
-        )
-      );
     });
 
     it("warns when humanInTheLoop prop changes", async () => {

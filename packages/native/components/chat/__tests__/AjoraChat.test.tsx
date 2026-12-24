@@ -24,6 +24,8 @@ vi.mock("@shopify/flash-list", async () => (await import("./native-mocks")).flas
 vi.mock("@gorhom/bottom-sheet", async () => (await import("./native-mocks")).bottomSheet);
 vi.mock("react-native-reanimated", async () => (await import("./native-mocks")).reanimated);
 vi.mock("react-native-keyboard-controller", async () => (await import("./native-mocks")).keyboardController);
+vi.mock("react-native-gesture-handler", async () => (await import("./native-mocks")).gestureHandler);
+vi.mock("react-native-safe-area-context", async () => (await import("./native-mocks")).safeArea);
 vi.mock("react-native-controlled-mentions", async () => (await import("./native-mocks")).mentions);
 vi.mock("@react-native-vector-icons/ionicons/static", async () => (await import("./native-mocks")).icon);
 vi.mock("@react-native-vector-icons/material-icons/static", async () => (await import("./native-mocks")).icon);
@@ -57,6 +59,9 @@ import { AjoraChat, type AjoraChatProps } from "../AjoraChat";
 import { AjoraChatInput } from "../AjoraChatInput";
 import AjoraChatView from "../AjoraChatView";
 import { AjoraPopup } from "../AjoraPopup";
+import { AjoraChatUserMessage } from "../AjoraChatUserMessage";
+import * as Clipboard from "expo-clipboard";
+import { z } from "zod";
 import { useHumanInTheLoop } from "../../../hooks/use-human-in-the-loop";
 import { AjoraProvider, type AjoraProviderProps } from "../../../providers/AjoraProvider";
 
@@ -381,6 +386,187 @@ describe("failed sends", () => {
 
     expect(agent.messages.map((m) => m.content)).toEqual(["custom"]);
     expect(screen.getByText("Try again")).toBeTruthy();
+  });
+});
+
+describe("runs that the server ends with an error", () => {
+  const user = { role: "user", content: "go" };
+  const start = { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" };
+  const text = (messageId: string, delta: string) => [
+    { type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" },
+    { type: EventType.TEXT_MESSAGE_CONTENT, messageId, delta },
+  ];
+  const failed = {
+    type: EventType.RUN_ERROR,
+    message: "The model stopped",
+    code: "overloaded",
+  };
+  const finished = { type: EventType.RUN_FINISHED, threadId: "thread-1", runId: "r" };
+  const play = (...events: object[]) => () => of(...(events as BaseEvent[]));
+  const send = async () => {
+    type("go");
+    await pressSend();
+  };
+  const retry = () =>
+    act(async () => {
+      fireEvent.click(screen.getByText("Try again"));
+    });
+
+  it("shows the error, reports it, and replaces the unfinished answer on retry", async () => {
+    const onSendError = vi.fn();
+    agent.script = play(start, ...text("a1", "Half an ans"), failed);
+    await renderChat(<App onSendError={onSendError} />);
+    await send();
+
+    expect(screen.getByText("The model stopped")).toBeTruthy();
+    expect(screen.getByText("Half an ans")).toBeTruthy();
+    expect(onSendError).toHaveBeenCalledTimes(1);
+    expect(onSendError.mock.calls[0][0]).toMatchObject({
+      message: "The model stopped",
+      code: "overloaded",
+    });
+
+    agent.script = play(
+      start,
+      ...text("a2", "Whole answer"),
+      { type: EventType.TEXT_MESSAGE_END, messageId: "a2" },
+      finished,
+    );
+    await retry();
+
+    expect(agent.inputs[1].messages).toMatchObject([user]);
+    expect(screen.queryByText("The model stopped")).toBeNull();
+    expect(screen.queryByText("Half an ans")).toBeNull();
+    expect(screen.getByText("Whole answer")).toBeTruthy();
+  });
+
+  it("returns the text to the composer when the server refuses the run", async () => {
+    agent.script = play(failed);
+    await renderChat(<App />);
+    await send();
+
+    expect(input().value).toBe("go");
+    expect(agent.messages).toHaveLength(0);
+    expect(screen.getByText("The model stopped")).toBeTruthy();
+  });
+
+  it("does not execute the tool calls of a failed run, and keeps its history valid", async () => {
+    const handler = vi.fn();
+    const tools = [{ name: "pay", description: "", handler }] as any;
+    agent.script = play(
+      start,
+      { type: EventType.TOOL_CALL_START, toolCallId: "c1", toolCallName: "pay" },
+      { type: EventType.TOOL_CALL_ARGS, toolCallId: "c1", delta: '{"amou' },
+      failed,
+    );
+    await renderChat(<App provider={{ frontendTools: tools }} />);
+    await send();
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(agent.inputs).toHaveLength(1);
+    expect(agent.messages.map((m) => m.role)).toEqual(["user", "assistant", "tool"]);
+
+    agent.script = play(start, finished);
+    await retry();
+    expect(agent.inputs[1].messages).toHaveLength(3);
+  });
+});
+
+describe("renderers and tools given to the provider", () => {
+  it("renders activity messages", async () => {
+    const renderActivityMessages = [
+      {
+        activityType: "progress",
+        content: z.object({ percent: z.number() }),
+        render: ({ content }: any) => <i>{content.percent}% done</i>,
+      },
+    ] as any;
+    agent.messages = [
+      message("u1", "user", "hello"),
+      {
+        id: "p1",
+        role: "activity",
+        activityType: "progress",
+        content: { percent: 40 },
+      } as any,
+    ];
+    await renderChat(<App provider={{ renderActivityMessages }} />);
+
+    expect(screen.getByText("40% done")).toBeTruthy();
+  });
+
+  it("waits for the person's answer to a humanInTheLoop tool", async () => {
+    const humanInTheLoop = [
+      {
+        name: "approve",
+        description: "Ask first",
+        parameters: z.object({}),
+        render: ({ respond, description, result }: any) => (
+          <button onClick={() => respond?.("approved")}>
+            {result ?? description}
+          </button>
+        ),
+      },
+    ] as any;
+    const end = { type: EventType.RUN_FINISHED, threadId: "thread-1", runId: "r" };
+    const start = { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" };
+    agent.script = () =>
+      agent.inputs.length > 1
+        ? (of(start, end) as any)
+        : (of(
+            start,
+            { type: EventType.TOOL_CALL_START, toolCallId: "c1", toolCallName: "approve" },
+            { type: EventType.TOOL_CALL_ARGS, toolCallId: "c1", delta: "{}" },
+            { type: EventType.TOOL_CALL_END, toolCallId: "c1" },
+            end,
+          ) as any);
+    await renderChat(<App provider={{ humanInTheLoop }} />);
+    type("go");
+    await pressSend();
+    expect(agent.inputs).toHaveLength(1);
+
+    await act(async () => {
+      fireEvent.click(screen.getByText("Ask first"));
+    });
+
+    expect(agent.messages.find((m) => m.role === "tool")?.content).toBe("approved");
+    expect(agent.inputs).toHaveLength(2);
+    expect(screen.getByText("approved")).toBeTruthy();
+  });
+});
+
+describe("copying a user message", () => {
+  const parts = [
+    { type: "text", text: "look at this" },
+    { type: "binary", mimeType: "image/png", url: "https://x.example/a.png" },
+  ];
+
+  it("copies the text next to attachments from the message options", async () => {
+    agent.messages = [message("u1", "user", parts as any)];
+    await renderChat(<App />);
+    fireEvent.contextMenu(screen.getByText("look at this"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("Copy Message"));
+    });
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("look at this");
+  });
+
+  it("copies from the message's own copy button, and confirms only then", async () => {
+    vi.mocked(Clipboard.setStringAsync).mockRejectedValueOnce(new Error("no"));
+    render(
+      <AjoraChatUserMessage message={message("u1", "user", parts as any)}>
+        {({ copyButton }: any) => copyButton}
+      </AjoraChatUserMessage>,
+    );
+    const press = () =>
+      act(async () => {
+        fireEvent.click(screen.getByText("Copy"));
+      });
+    await press();
+    expect(screen.queryByText("✓")).toBeNull();
+    await press();
+    expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("look at this");
+    expect(screen.getByText("✓")).toBeTruthy();
   });
 });
 

@@ -10,7 +10,7 @@ import {
   runHttpRequest,
   transformHttpEventStream,
 } from "@ag-ui/client";
-import { Observable, catchError, EMPTY, throwError } from "rxjs";
+import { Observable, catchError, EMPTY } from "rxjs";
 import { AjoraRuntimeTransport } from "./types";
 import { AjoraCoreErrorCode } from "./core/core-types";
 import { randomUUID } from "../shared";
@@ -269,7 +269,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     }
 
     return streamEvents(
-      `${this.runtimeUrl}/agent/${this.agentId}/connect`,
+      `${this.runtimeUrl}/agent/${encodeURIComponent(this.agentId!)}/connect`,
       this.requestInit(input),
       this.abortController.signal,
     );
@@ -784,36 +784,39 @@ function streamEvents(
   requestInit: RequestInit,
   signal: AbortSignal,
 ): Observable<BaseEvent> {
-  return withAbortErrorHandling(
-    transformHttpEventStream(
-      patchedRunHttpRequest(url, requestInit, runHttpRequest),
-    ),
-    signal,
-  );
-}
-
-function isZodError(error: unknown): boolean {
-  return (
-    typeof error === "object" &&
-    error !== null &&
-    "name" in error &&
-    (error as { name: string }).name === "ZodError"
-  );
+  return new Observable((subscriber) => {
+    // Detaching from a run, e.g. on a thread switch, only unsubscribes. The
+    // request needs its own controller, or it would stay open until the server
+    // answers.
+    const request = new AbortController();
+    const abort = () => request.abort();
+    if (signal.aborted) abort();
+    signal.addEventListener("abort", abort);
+    const events = withAbortErrorHandling(
+      transformHttpEventStream(
+        patchedRunHttpRequest(
+          url,
+          { ...requestInit, signal: request.signal },
+          runHttpRequest,
+        ),
+      ),
+      signal,
+    ).subscribe(subscriber);
+    return () => {
+      events.unsubscribe();
+      signal.removeEventListener("abort", abort);
+      abort();
+    };
+  });
 }
 
 /**
- * Wrap an Observable to catch and suppress ZodErrors that occur during stream
- * abort. These errors are expected when the connection is cancelled mid-stream
- * and the SSE parser gets handed a truncated event.
+ * End the stream quietly when a stopped request fails. How it fails depends on
+ * the fetch implementation and on how far it got: an abort error, a parse error
+ * of a truncated event, or a network error.
  *
- * IMPORTANT: we only swallow the ZodError when the abort signal has actually
- * fired. Previously this suppressed *all* ZodErrors unconditionally, which
- * turned real server protocol bugs (malformed SSE, schema drift, corrupt
- * payloads) into a silent empty-stream. On the consumer side that manifests
- * as `lastValueFrom` throwing `EmptyError` — exactly the "click does nothing,
- * then freeze" symptom we chased through magnus.tsx. Re-raising Zod errors
- * from non-aborted streams lets `onRunFailed` / `onError` surface a real
- * message to the UI instead.
+ * Errors of requests that nobody stopped must pass: an empty stream would hide
+ * them, and the chat would do nothing.
  */
 function withAbortErrorHandling(
   observable: Observable<BaseEvent>,
@@ -821,9 +824,7 @@ function withAbortErrorHandling(
 ): Observable<BaseEvent> {
   return observable.pipe(
     catchError((error) => {
-      if (isZodError(error) && abortSignal.aborted) {
-        return EMPTY;
-      }
+      if (abortSignal.aborted) return EMPTY;
       throw error;
     }),
   );

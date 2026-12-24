@@ -333,6 +333,38 @@ describe("stopping a run while a frontend tool executes", () => {
   });
 });
 
+describe("moving an agent to another thread", () => {
+  it("ends the tool that waits there without touching the new thread", async () => {
+    let signal!: AbortSignal;
+    const { agent, core, errors } = setup(
+      [{ calls: [{ name: "ask" }] }, { text: "hello" }],
+      [
+        {
+          name: "ask",
+          handler: (_args: any, _call: any, context: FrontendToolContext) => {
+            signal = context.signal;
+            return never();
+          },
+        } as any,
+      ],
+    );
+    const run = core.runAgent({ agent });
+    await waitForCondition(() => !!signal);
+
+    agent.threadId = "other";
+    agent.setMessages([]);
+    await core.connectAgent({ agent });
+    await run;
+
+    expect(signal.aborted).toBe(true);
+    expect(agent.messages).toMatchObject([
+      { role: "assistant", content: "hello" },
+    ]);
+    expect(agent.inputs).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });
+});
+
 describe("follow-up runs", () => {
   const ping: FrontendTool = { name: "ping", handler: async () => "pong" };
 

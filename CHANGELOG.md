@@ -12,11 +12,18 @@ project follows semantic versioning where practical during the pre-1.0 period.
   the top of the list and leaves room below it for the answer.
 - `onScroll`, `onScrollBeginDrag` and `onScrollEndDrag` on the `scrollView` slot
   report scrolling without replacing the list's own handling.
+- `toRunError()` turns a `RUN_ERROR` event into an `Error` with the event's code.
 
 ### Changed
 
 - `isStreaming` passed to a custom `scrollView` is now true for the whole run,
   not only after the first text of the answer.
+- Frontend tools called in a run that ends with `RUN_ERROR` are not executed.
+  Their calls get an error result, so that the conversation can continue.
+- "Try again" replaces the unfinished text of a failed answer. Completed tool
+  calls stay.
+- `react-native-gesture-handler` and `react-native-safe-area-context` are
+  declared peer dependencies. The installation guide already listed both.
 
 ### Fixed
 
@@ -26,6 +33,25 @@ project follows semantic versioning where practical during the pre-1.0 period.
   composer.
 - Only a drag stops the list from following an answer. Corrections made by the
   list itself no longer do.
+- An error that the server reports partway through an answer is shown with "Try
+  again" and passed to `onSendError`. The answer used to just end.
+- Activity messages render instead of crashing the chat.
+- Tools given to the provider's `humanInTheLoop` wait for the person's answer.
+  They used to return an empty result at once.
+- Stopping a run no longer reports an error to the core's `onError`.
+- Switching threads closes the previous request at once, and ends a tool that
+  waits for an answer there instead of leaving the composer busy.
+- History loads again after a connection that failed at first succeeds, and it
+  loads in React's StrictMode.
+- Connecting to a runtime that never answers fails after 15 seconds and is
+  retried.
+- Agent IDs with special characters work with `connectAgent` over REST.
+- Copying a user message works from its copy button, and for messages with
+  attachments.
+- Bottom sheets in `AjoraPopup` respond to gestures on Android.
+- The header of `AjoraPopup` stays below the status bar and the camera cutout.
+- A jump to the end is repeated when it arrives before Android has laid out the
+  new content. A run error could stay partly hidden below the screen.
 
 ## [0.1.11] - 2026-12-24
 

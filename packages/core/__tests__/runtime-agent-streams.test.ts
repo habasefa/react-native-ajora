@@ -143,9 +143,68 @@ describe("runtime agent streams", () => {
     });
   });
 
+  describe("stopping and detaching", () => {
+    const setup = () => {
+      const agent = createAgent();
+      const core = new AjoraCore({});
+      const onError = vi.fn();
+      core.subscribe({ onError });
+      return { agent, core, onError };
+    };
+    /** A server that has not sent its headers yet. */
+    const holdHeaders = () =>
+      fetchMock.mockImplementation((url: string, init: RequestInit = {}) =>
+        /\/stop\//.test(url)
+          ? Promise.resolve(new Response("{}"))
+          : new Promise((_resolve, reject) => {
+              init.signal!.addEventListener("abort", () =>
+                reject(new Error("FetchRequestCanceledException")),
+              );
+            }),
+      );
+
+    it("reports no error when stopped before the headers arrive", async () => {
+      holdHeaders();
+      const { agent, core, onError } = setup();
+      const run = core.runAgent({ agent });
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+      await core.stopAgent({ agent });
+      await run;
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("reports no error when stopped while the answer streams", async () => {
+      const { agent, core, onError } = setup();
+      const run = core.runAgent({ agent });
+      await vi.waitFor(() => expect(streams).toHaveLength(1));
+      streams[0]!.send(STARTED);
+      await core.stopAgent({ agent });
+      await run;
+      expect(onError).not.toHaveBeenCalled();
+    });
+
+    it.each(["before the headers arrive", "while the answer streams"])(
+      "closes the request when detached %s, without stopping the server",
+      async (moment) => {
+        if (moment.startsWith("before")) holdHeaders();
+        const { agent, core, onError } = setup();
+        const run = core.runAgent({ agent });
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        streams[0]?.send(STARTED);
+        const { signal } = fetchMock.mock.calls[0]![1];
+        expect(signal.aborted).toBe(false);
+        await agent.detachActiveRun();
+        await run;
+        expect(signal.aborted).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(onError).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   it.each([
     ["rest", "run", "https://runtime.example/agent/my%20agent/run"],
-    ["rest", "connect", "https://runtime.example/agent/my agent/connect"],
+    ["rest", "connect", "https://runtime.example/agent/my%20agent/connect"],
     ["single", "run", "https://runtime.example"],
     ["single", "connect", "https://runtime.example"],
   ] as const)(

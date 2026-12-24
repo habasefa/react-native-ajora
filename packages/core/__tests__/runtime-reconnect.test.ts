@@ -68,6 +68,22 @@ describe("runtime connection recovery", () => {
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
+  it.each(["rest", "single"])(
+    "gives up on a %s request without an answer, and tries again",
+    async (runtimeTransport) => {
+      fetchMock.mockImplementationOnce(() => new Promise(() => {}));
+      fetchMock.mockImplementation(async () => info());
+      const { core } = connect({ runtimeTransport });
+      await vi.advanceTimersByTimeAsync(14_999);
+      expect(core.runtimeConnectionStatus).toBe("connecting");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(core.runtimeConnectionStatus).toBe("error");
+      expect(fetchMock.mock.calls[0]![1].signal.aborted).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(core.runtimeConnectionStatus).toBe("connected");
+    },
+  );
+
   it("doubles the delay from 1 s up to 30 s", async () => {
     const times: number[] = [];
     fetchMock.mockImplementation(() => {

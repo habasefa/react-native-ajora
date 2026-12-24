@@ -322,7 +322,11 @@ The bundled chat catches run failures, shows the error, and calls
 - If the run never started, the text and uploaded attachments return to the
   composer and the message leaves the transcript. Sending again is the retry.
 - If the run had started, or the user has already begun another message, the
-  message stays in the transcript and the error offers "Try again".
+  message stays in the transcript and the error offers "Try again". Retrying
+  replaces the unfinished answer but keeps completed tool calls.
+
+A `RUN_ERROR` event from the server counts as a failure too, and its `code` is on
+the error that `onSendError` receives.
 
 A run that the user stops is not a failure: no error is shown and `onSendError`
 is not called. Use the callback for telemetry without replacing the built-in

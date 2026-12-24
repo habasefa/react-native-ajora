@@ -457,6 +457,15 @@ function AjoraChatViewInner({
   // here. They win over the view's own props, as in every other slot.
   const messageViewProps: Partial<AjoraChatMessageViewProps> =
     messageView && typeof messageView === "object" ? messageView : {};
+  const isMessageViewIgnored = typeof messageView === "function" && !children;
+  React.useEffect(() => {
+    if (process.env.NODE_ENV !== "production" && isMessageViewIgnored) {
+      console.warn(
+        "[ajora] A component given as `messageView` is only rendered through `children`. " +
+          "Pass `messageView={{ assistantMessage, userMessage }}` to change the rows, or use `chatView`.",
+      );
+    }
+  }, [isMessageViewIgnored]);
 
   // Keyboard animation using react-native-keyboard-controller
   const keyboard = useReanimatedKeyboardAnimation();

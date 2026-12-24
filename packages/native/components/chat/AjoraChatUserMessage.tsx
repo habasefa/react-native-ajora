@@ -1,6 +1,7 @@
 // @ts-nocheck
 import * as React from "react";
 import { useMemo, useState } from "react";
+import * as Clipboard from "expo-clipboard";
 import {
   View,
   Text,
@@ -20,32 +21,7 @@ import RichText from "../../../markdown/RichText";
 import type { MarkdownTheme } from "../../../markdown/markdownStyle";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { MessageAttachments } from "./MessageAttachments";
-
-function flattenUserMessageContent(content?: UserMessage["content"]): string {
-  if (!content) {
-    return "";
-  }
-
-  if (typeof content === "string") {
-    return content;
-  }
-
-  return content
-    .map((part) => {
-      if (
-        part &&
-        typeof part === "object" &&
-        "type" in part &&
-        (part as { type?: unknown }).type === "text" &&
-        typeof (part as { text?: unknown }).text === "string"
-      ) {
-        return (part as { text: string }).text;
-      }
-      return "";
-    })
-    .filter((text) => text.length > 0)
-    .join("\n");
-}
+import { getUserMessageText } from "../../lib/message-text";
 
 export interface AjoraChatUserMessageOnEditMessageProps {
   message: UserMessage;
@@ -114,7 +90,7 @@ export function AjoraChatUserMessage({
   ...props
 }: AjoraChatUserMessageProps) {
   const flattenedContent = useMemo(
-    () => flattenUserMessageContent(message.content),
+    () => getUserMessageText(message.content),
     [message.content],
   );
 
@@ -145,9 +121,7 @@ export function AjoraChatUserMessage({
     copyButton,
     AjoraChatUserMessage.CopyButton,
     {
-      onClick: async () => {
-        console.log("Copy clicked (TODO: implement native clipboard)");
-      },
+      onClick: () => Clipboard.setStringAsync(flattenedContent),
       colors,
     },
   );
@@ -294,6 +268,8 @@ export namespace AjoraChatUserMessage {
     return (
       <Pressable
         onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={title}
         style={({ pressed }) => [
           styles.toolbarButton,
           pressed && styles.pressed,
@@ -307,7 +283,7 @@ export namespace AjoraChatUserMessage {
   };
 
   export const CopyButton: React.FC<{
-    onClick?: () => void;
+    onClick?: () => unknown;
     style?: StyleProp<ViewStyle>;
     colors: AjoraChatUserMessageColors;
   }> = ({ style, onClick, colors, ...props }) => {
@@ -315,12 +291,15 @@ export namespace AjoraChatUserMessage {
     const labels = config?.labels ?? AjoraChatDefaultLabels;
     const [copied, setCopied] = useState(false);
 
-    const handlePress = () => {
+    const handlePress = async () => {
+      try {
+        await onClick?.();
+      } catch (error) {
+        console.error("Failed to copy message:", error);
+        return;
+      }
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      if (onClick) {
-        onClick();
-      }
     };
 
     return (

@@ -17,6 +17,10 @@ import {
 import { AbstractAgent } from "@ag-ui/client";
 import { AjoraCoreReact } from "../lib/react-core";
 import {
+  createHumanInTheLoopRenderer,
+  createHumanRequests,
+} from "../lib/human-in-the-loop";
+import {
   ReactToolCallRenderer,
   ReactActivityMessageRenderer,
   ReactCustomMessageRenderer,
@@ -213,20 +217,14 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     const processedRenderToolCalls: ReactToolCallRenderer<unknown>[] = [];
 
     humanInTheLoopList.forEach((tool) => {
+      const requests = createHumanRequests();
       const frontendTool: FrontendTool = {
         name: tool.name,
         description: tool.description,
         parameters: tool.parameters,
         followUp: tool.followUp,
         ...(tool.agentId && { agentId: tool.agentId }),
-        handler: async () => {
-          return new Promise((resolve) => {
-            console.warn(
-              `Human-in-the-loop tool '${tool.name}' called but no interactive handler is set up.`
-            );
-            resolve(undefined);
-          });
-        },
+        handler: requests.handler,
       };
       processedTools.push(frontendTool);
 
@@ -234,7 +232,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
         processedRenderToolCalls.push({
           name: tool.name,
           args: tool.parameters!,
-          render: tool.render,
+          render: createHumanInTheLoopRenderer(tool, requests),
           ...(tool.agentId && { agentId: tool.agentId }),
         } as ReactToolCallRenderer<unknown>);
       }

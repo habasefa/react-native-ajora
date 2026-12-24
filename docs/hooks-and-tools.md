@@ -21,7 +21,7 @@ the active chat configuration also need to be beneath `AjoraChat`,
 | `useAttachmentUploader`    | Owns upload validation, cancellation, progress, and retry state |
 | `useAjoraHaptics`          | Provides preference-gated native haptic callbacks               |
 | `useRenderToolCall`        | Returns the active tool-call renderer function                  |
-| `useRenderActivityMessage` | Returns the active activity-message renderer function           |
+| `useRenderActivityMessage` | Returns `renderActivityMessage` and `findRenderer`              |
 | `useRenderCustomMessages`  | Returns the active custom-message renderer function             |
 
 ## Read an agent

@@ -174,7 +174,7 @@ const MemoizedActivityMessage = React.memo(
       JSON.stringify(nextProps.message.content)
     )
       return false;
-    return true;
+    return prevProps.renderActivityMessage === nextProps.renderActivityMessage;
   },
 );
 
@@ -273,7 +273,7 @@ export function useRenderMessage({
   userTextRenderer?: (props: { content: string }) => React.ReactNode;
 }) {
   const renderCustomMessage = useRenderCustomMessages();
-  const renderActivityMessage = useRenderActivityMessage();
+  const { renderActivityMessage } = useRenderActivityMessage();
   const handleRegenerate = useLatestCallback(onRegenerate);
   const handleLongPress = useLatestCallback(onMessageLongPress);
 

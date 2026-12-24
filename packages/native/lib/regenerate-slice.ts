@@ -48,3 +48,15 @@ export function computeRegenerateSlice(
     anchorUserIndex,
   };
 }
+
+/**
+ * Remove the unfinished text that a failed run left at the end. Completed tool
+ * calls stay, because running them again could repeat what they did.
+ */
+export function dropFailedAnswer(messages: ReadonlyArray<Message>): Message[] {
+  const isAnswerText = (message: Message) =>
+    message.role === "assistant" && !message.toolCalls?.length;
+  let end = messages.length;
+  while (end > 0 && isAnswerText(messages[end - 1])) end--;
+  return messages.slice(0, end);
+}

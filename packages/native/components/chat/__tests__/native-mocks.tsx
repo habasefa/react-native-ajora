@@ -110,6 +110,13 @@ export const reactNative = {
   },
 };
 
+export const safeArea = {
+  SafeAreaProvider: box("div"),
+  SafeAreaView: box("div"),
+};
+
+export const gestureHandler = { GestureHandlerRootView: box("div") };
+
 export const flashList = {
   FlashList: React.forwardRef(
     (

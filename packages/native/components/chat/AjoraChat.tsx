@@ -9,7 +9,7 @@ import {
   useAjoraChatConfiguration,
 } from "../../providers/AjoraChatConfigurationProvider";
 import { DEFAULT_AGENT_ID, randomUUID } from "../../../shared";
-import { Suggestion } from "../../../core";
+import { Suggestion, toRunError } from "../../../core";
 import React, {
   useCallback,
   useEffect,
@@ -21,7 +21,11 @@ import { merge } from "ts-deepmerge";
 import { useAjora } from "../../providers/AjoraProvider";
 import { AbstractAgent } from "@ag-ui/client";
 import { renderSlot, SlotValue } from "../../lib/slots";
-import { computeRegenerateSlice } from "../../lib/regenerate-slice";
+import {
+  computeRegenerateSlice,
+  dropFailedAnswer,
+} from "../../lib/regenerate-slice";
+import { getUserMessageText } from "../../lib/message-text";
 import { ChatSheetProvider } from "../sheets/SheetHost";
 import UserMessageActionSheet from "../sheets/UserMessageActionSheet";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
@@ -396,8 +400,17 @@ export function AjoraChat({
       const run = {};
       pendingRunsRef.current.add(run);
       setIsSending(true);
+      // A server that fails partway sends RUN_ERROR and ends the stream
+      // normally, so the run itself does not reject.
+      let runError: Error | undefined;
+      const errorSubscription = agent.subscribe({
+        onRunErrorEvent: ({ event }) => {
+          runError = toRunError(event);
+        },
+      });
       try {
         await ajora.runAgent({ agent, modelId: resolvedModelId });
+        if (runError) throw runError;
       } catch (err: any) {
         if (!pendingRunsRef.current.has(run)) return;
         console.error("AjoraChat: runAgent failed", err);
@@ -405,6 +418,7 @@ export function AjoraChat({
         setError(parseAjoraError(err));
         props.onSendError?.(err);
       } finally {
+        errorSubscription.unsubscribe();
         pendingRunsRef.current.delete(run);
         setIsSending(pendingRunsRef.current.size > 0);
       }
@@ -511,8 +525,12 @@ export function AjoraChat({
 
   const handleRetryError = useCallback(async () => {
     clearError();
+    // Otherwise the model would continue the unfinished answer, or its provider
+    // reject a conversation that ends with one.
+    const messages = dropFailedAnswer(agent.messages);
+    if (messages.length !== agent.messages.length) agent.setMessages(messages);
     await runCurrentAgent();
-  }, [runCurrentAgent]);
+  }, [agent, clearError, runCurrentAgent]);
 
   const handleMessageLongPress = useCallback((message: any) => {
     if (message.role === "user") {
@@ -522,9 +540,8 @@ export function AjoraChat({
   }, []);
 
   const handleCopyMessage = useCallback(async (message: UserMessage) => {
-    if (typeof message.content === "string") {
-      await Clipboard.setStringAsync(message.content);
-    }
+    const text = getUserMessageText(message.content);
+    if (text) await Clipboard.setStringAsync(text);
     userMessageSheetRef.current?.dismiss();
   }, []);
 

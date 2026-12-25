@@ -74,11 +74,13 @@ vi.mock("react-native-reanimated", () => ({
       React.createElement("div", stripRnProps(props), children),
   },
   useAnimatedStyle: (fn: () => unknown) => fn(),
+  useSharedValue: (value: unknown) => ({ value }),
+  useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
 }));
 
 vi.mock("react-native-keyboard-controller", () => ({
   KeyboardProvider: ({ children }: any) => React.createElement(React.Fragment, null, children),
-  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 } }),
+  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 }, progress: { value: 0 } }),
 }));
 
 vi.mock("../../../providers/AjoraThemeProvider", () => ({

@@ -353,8 +353,8 @@ its role, label, focus target, and disabled state.
 
 ## Errors
 
-The bundled chat catches run failures, shows the error, and calls
-`onSendError`. How the user recovers depends on how far the message got:
+The chat catches run failures, shows a short text for users, and calls
+`onSendError` with an `AjoraError`. How the user recovers depends on how far the message got:
 
 - If the run never started, the text and uploaded attachments return to the
   composer and the message leaves the transcript. Sending again is the retry.
@@ -362,17 +362,5 @@ The bundled chat catches run failures, shows the error, and calls
   message stays in the transcript and the error offers "Try again". Retrying
   replaces the unfinished answer but keeps completed tool calls.
 
-A `RUN_ERROR` event from the server counts as a failure too, and its `code` is on
-the error that `onSendError` receives.
-
-A run that the user stops is not a failure: no error is shown and `onSendError`
-is not called. Use the callback for telemetry without replacing the built-in
-recovery flow:
-
-```tsx
-<AjoraChat
-  onSendError={(error) => {
-    analytics.track("agent_send_failed", { message: error.message });
-  }}
-/>
-```
+Read [Error handling](error-handling.md) to report errors, change their text or
+button, and send useful errors from your server.

@@ -13,7 +13,7 @@ const okJson = (payload: unknown): Response =>
 const makeAgent = () =>
   new ProxiedAjoraRuntimeAgent({
     runtimeUrl: RUNTIME_URL,
-    agentId: "magnus",
+    agentId: "assistant",
     transport: "rest",
   });
 

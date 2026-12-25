@@ -513,7 +513,11 @@ describe("AjoraCore - Suggestions Config Management", () => {
       });
 
       const onLoadingEnd = vi.fn();
-      ajoraCore.subscribe({ onSuggestionsFinishedLoading: onLoadingEnd });
+      const onError = vi.fn();
+      ajoraCore.subscribe({
+        onSuggestionsFinishedLoading: onLoadingEnd,
+        onError,
+      });
 
       const config = createSuggestionsConfig();
       ajoraCore.addSuggestionsConfig(config);
@@ -526,6 +530,10 @@ describe("AjoraCore - Suggestions Config Management", () => {
           agentId: "consumer",
         });
       });
+      expect(onError).toHaveBeenCalledTimes(1);
+      expect(onError).toHaveBeenCalledWith(
+        expect.objectContaining({ code: "suggestions_failed" }),
+      );
     });
   });
 });

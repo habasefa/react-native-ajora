@@ -249,6 +249,8 @@ export const AttachmentSheet = forwardRef<
 
   return (
     <BottomSheetModal
+      // Otherwise screen readers see one element instead of the content.
+      accessible={false}
       ref={ref}
       snapPoints={snapPoints}
       enableDynamicSizing={false}

@@ -63,11 +63,14 @@ vi.mock("../../../lib/fileSystem", () => ({
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { AjoraChat, type AjoraChatProps } from "../AjoraChat";
 import { AjoraChatInput } from "../AjoraChatInput";
+import { Keyboard } from "react-native";
 import AjoraChatView from "../AjoraChatView";
+import { WildcardToolCallRender } from "../WildcardToolCallRender";
 import { AjoraPopup } from "../AjoraPopup";
 import { AjoraChatUserMessage } from "../AjoraChatUserMessage";
 import * as Clipboard from "expo-clipboard";
 import { z } from "zod";
+import { AjoraError } from "../../../../shared";
 import { useHumanInTheLoop } from "../../../hooks/use-human-in-the-loop";
 import { AjoraProvider, type AjoraProviderProps } from "../../../providers/AjoraProvider";
 
@@ -317,7 +320,9 @@ describe("failed sends", () => {
     await waitFor(() => expect(input().value).toBe("my long question"));
     expect(agent.messages).toEqual([]);
     expect(onSendError).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("offline")).toBeTruthy();
+    // The library's text for users, not the message of the thrown error.
+    expect(screen.getByText(/^Your message wasn't sent\./)).toBeTruthy();
+    expect(screen.queryByText("offline")).toBeNull();
     // The composer holds the message, so Send is the retry.
     expect(screen.queryByText("Try again")).toBeNull();
 
@@ -395,6 +400,198 @@ describe("failed sends", () => {
   });
 });
 
+describe("error messages", () => {
+  const fail = (error: Error): RunScript => () =>
+    new Observable((subscriber) => subscriber.error(error));
+  // Stays in the transcript, so that "Try again" is offered.
+  const Composer = ({ onSubmitMessage }: any) => (
+    <button onClick={() => onSubmitMessage("hi")}>go</button>
+  );
+  const renderFailure = async (error: Error, props?: Partial<AjoraChatProps>) => {
+    agent.script = fail(error);
+    await renderChat(<App input={Composer as any} {...props} />);
+    await act(async () => {
+      fireEvent.click(screen.getByText("go"));
+    });
+  };
+
+  it("offers no retry for a request that would fail again", async () => {
+    await renderFailure(new AjoraError("x", { kind: "too_large" }));
+    expect(screen.getByText(/too long to process/)).toBeTruthy();
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("shows a text that the server wrote for the user", async () => {
+    await renderFailure(
+      new AjoraError("quota row 7", {
+        kind: "rate_limit",
+        userMessage: "You've used today's messages.",
+      }),
+    );
+    expect(screen.getByText("You've used today's messages.")).toBeTruthy();
+  });
+
+  it("counts down until the server accepts another request", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await renderFailure(
+        new AjoraError("x", { kind: "rate_limit", retryAfterMs: 2_500 }),
+      );
+      const button = screen.getByText("Try again in 3s");
+      fireEvent.click(button);
+      expect(agent.inputs).toHaveLength(1);
+      await act(async () => vi.advanceTimersByTimeAsync(3_000));
+      expect(screen.getByText("Try again")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("lets the app replace the text and the action", async () => {
+    const onPress = vi.fn();
+    await renderFailure(new AjoraError("x", { kind: "unauthorized" }), {
+      describeError: ({ kind }) =>
+        kind === "unauthorized"
+          ? { message: "Welcome back.", action: { label: "Sign in", onPress } }
+          : undefined,
+    });
+    expect(screen.getByText("Welcome back.")).toBeTruthy();
+    fireEvent.click(screen.getByText("Sign in"));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Try again")).toBeNull();
+  });
+
+  it("reports a failure once to the provider", async () => {
+    const onError = vi.fn();
+    const error = new AjoraError("x", { kind: "server" });
+    await renderFailure(error, { provider: { onError } } as any);
+    const runErrors = onError.mock.calls.filter(([e]) => e.error === error);
+    expect(runErrors).toHaveLength(1);
+    expect(runErrors[0][0].code).toBe("agent_run_failed");
+  });
+
+  it("shows a missing agent in place of the chat instead of crashing the app", async () => {
+    const onError = vi.fn();
+    await renderChat(<App agentId="typo" provider={{ onError }} />);
+    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    expect(screen.getByText("The chat isn't available right now.")).toBeTruthy();
+    expect(onError.mock.calls.map(([e]) => e.code)).toContain("render_failed");
+  });
+
+  it("replaces only the message whose renderer throws", async () => {
+    agent.messages = [message("1", "user", "one"), message("2", "user", "two")];
+    const Broken = ({ message }: any) => {
+      if (message.id === "1") throw new Error("bad props");
+      return <b>{message.content}</b>;
+    };
+    await renderChat(<App messageView={{ userMessage: Broken as any }} />);
+    expect(screen.getByText("This message couldn't be displayed.")).toBeTruthy();
+    expect(screen.getByText("two")).toBeTruthy();
+  });
+});
+
+describe("tool calls of one message with results between them", () => {
+  it("shows all of them", async () => {
+    const call = (id: string, name: string) => ({
+      id: "a1",
+      role: "assistant",
+      toolCalls: [
+        { id, type: "function", function: { name, arguments: "{}" } },
+      ],
+    });
+    agent.messages = [
+      message("u1", "user", "go"),
+      call("c1", "first_tool"),
+      { id: "t1", role: "tool", toolCallId: "c1", content: "ok" },
+      call("c2", "second_tool"),
+      { id: "t2", role: "tool", toolCallId: "c2", content: "Error: no" },
+    ] as any;
+    await renderChat(
+      <App provider={{ renderToolCalls: [WildcardToolCallRender] as any }} />,
+    );
+    expect(screen.getByLabelText("First tool, Done")).toBeTruthy();
+    expect(screen.getByLabelText("Second tool, Failed")).toBeTruthy();
+  });
+});
+
+it("shows and reports the error of an answer that the chat rejoined", async () => {
+  const onError = vi.fn();
+  agent.setMessages([message("u1", "user", "hi")]);
+  (agent as any).connect = () =>
+    of(
+      { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" },
+      { type: EventType.RUN_ERROR, message: "x", code: "overloaded" },
+    );
+  await renderChat(<App provider={{ onError }} />);
+
+  expect(screen.getByText(/very busy/)).toBeTruthy();
+  expect(onError).toHaveBeenCalledTimes(1);
+});
+
+describe("answers that a lost connection interrupts", () => {
+  const start = { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" };
+  const half = [
+    { type: EventType.TEXT_MESSAGE_START, messageId: "a1", role: "assistant" },
+    { type: EventType.TEXT_MESSAGE_CONTENT, messageId: "a1", delta: "Half" },
+  ];
+  const interrupted = new AjoraError("cut", { kind: "interrupted" });
+
+  /** Runs the first question until the connection breaks. */
+  const breakOff = async (
+    connect: () => Promise<any>,
+  ) => {
+    const run = new Subject<BaseEvent>();
+    agent.script = () => run;
+    vi.spyOn(agent, "connectAgent").mockImplementation(connect as any);
+    await renderChat(
+      <App suggestions={[{ title: "Next", message: "n", isLoading: false }]} />,
+    );
+    type("hi");
+    await pressSend();
+    await act(async () => [start, ...half].forEach((e) => run.next(e as any)));
+    await act(async () => run.error(interrupted));
+    expect(screen.getByText("Half")).toBeTruthy();
+    expect(screen.getByText(/may be incomplete/)).toBeTruthy();
+    // Only the error's own actions are offered.
+    expect(screen.queryByLabelText("Good response")).toBeNull();
+    expect(screen.queryByText("Next")).toBeNull();
+  };
+  const retry = () =>
+    act(async () => {
+      fireEvent.click(screen.getByText("Try again"));
+    });
+
+  it("fetches the answer that the server finished instead of asking again", async () => {
+    let isFinished = false;
+    await breakOff(async () => {
+      if (isFinished) agent.addMessage(message("a1", "assistant", "Half and rest"));
+      return { newMessages: [] };
+    });
+    isFinished = true;
+    await retry();
+    expect(screen.getByText("Half and rest")).toBeTruthy();
+    expect(screen.queryByText("Half")).toBeNull();
+    expect(agent.inputs).toHaveLength(1);
+  });
+
+  it("asks again when the server has no answer", async () => {
+    await breakOff(async () => ({ newMessages: [] }));
+    await retry();
+    expect(agent.inputs).toHaveLength(2);
+    expect(agent.inputs[1].messages).toHaveLength(1);
+  });
+
+  it("keeps what arrived while the server cannot be reached", async () => {
+    await breakOff(async () => {
+      throw new AjoraError("x", { kind: "network" });
+    });
+    await retry();
+    expect(screen.getByText("Half")).toBeTruthy();
+    expect(screen.getByText(/Can't reach the server/)).toBeTruthy();
+    expect(agent.inputs).toHaveLength(1);
+  });
+});
+
 describe("runs that the server ends with an error", () => {
   const user = { role: "user", content: "go" };
   const start = { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" };
@@ -424,7 +621,7 @@ describe("runs that the server ends with an error", () => {
     await renderChat(<App onSendError={onSendError} />);
     await send();
 
-    expect(screen.getByText("The model stopped")).toBeTruthy();
+    expect(screen.getByText(/The assistant is very busy/)).toBeTruthy();
     expect(screen.getByText("Half an ans")).toBeTruthy();
     expect(onSendError).toHaveBeenCalledTimes(1);
     expect(onSendError.mock.calls[0][0]).toMatchObject({
@@ -441,7 +638,7 @@ describe("runs that the server ends with an error", () => {
     await retry();
 
     expect(agent.inputs[1].messages).toMatchObject([user]);
-    expect(screen.queryByText("The model stopped")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText("Half an ans")).toBeNull();
     expect(screen.getByText("Whole answer")).toBeTruthy();
   });
@@ -453,7 +650,7 @@ describe("runs that the server ends with an error", () => {
 
     expect(input().value).toBe("go");
     expect(agent.messages).toHaveLength(0);
-    expect(screen.getByText("The model stopped")).toBeTruthy();
+    expect(screen.getByText(/The assistant is very busy/)).toBeTruthy();
   });
 
   it("does not execute the tool calls of a failed run, and keeps its history valid", async () => {
@@ -578,13 +775,15 @@ describe("copying a user message", () => {
     );
     const press = () =>
       act(async () => {
-        fireEvent.click(screen.getByText("Copy"));
+        fireEvent.click(screen.getByLabelText("Copy"));
       });
+    const isConfirmed = () =>
+      !!(globalThis as any).document.querySelector('[data-icon="checkmark"]');
     await press();
-    expect(screen.queryByText("✓")).toBeNull();
+    expect(isConfirmed()).toBe(false);
     await press();
     expect(Clipboard.setStringAsync).toHaveBeenLastCalledWith("look at this");
-    expect(screen.getByText("✓")).toBeTruthy();
+    expect(isConfirmed()).toBe(true);
   });
 });
 
@@ -690,7 +889,7 @@ describe("stopping", () => {
     await pressSend();
     await act(async () => runs[1].error(new Error("offline")));
 
-    expect(screen.getByText("offline")).toBeTruthy();
+    expect(screen.getByText(/Something went wrong/)).toBeTruthy();
   });
 
   it("gives a stopped approval exactly one result", async () => {
@@ -818,10 +1017,14 @@ describe("chat options", () => {
   });
 
   it("applies textSelectable to both sides of the conversation", async () => {
-    agent.messages = history();
+    // Plain questions are drawn without the markdown renderer.
+    agent.messages = [
+      message("u1", "user", "**question**"),
+      message("a1", "assistant", "answer"),
+    ];
     await renderChat(<App textSelectable={false} />);
 
-    for (const text of ["question", "answer"]) {
+    for (const text of ["**question**", "answer"]) {
       const node = screen.getByText(text) as any;
       expect(node.getAttribute("data-selectable")).toBe("false");
     }
@@ -937,6 +1140,47 @@ describe("chat options", () => {
     expect(agent.messages[0].content).toEqual([
       expect.objectContaining({ mimeType: "image/jpeg", filename: "a.jpg" }),
     ]);
+  });
+
+  it("says why a file was refused until the user dismisses it", async () => {
+    pick.files = [
+      { id: "f1", displayName: "a.zip", mimeType: "application/zip", type: "file", uri: "file:///a.zip" },
+    ];
+    const Picker = ({ visible, onSelect }: any) =>
+      visible ? <button onClick={() => onSelect("files")}>my files</button> : null;
+    await renderChat(
+      <App
+        provider={{ uploadAttachment: vi.fn() }}
+        inputProps={{ attachmentPicker: Picker }}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Add attachment"));
+    await act(async () => {
+      fireEvent.click(screen.getByText("my files"));
+    });
+    expect(screen.getByText("a.zip isn't a supported file type.")).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("Dismiss"));
+    expect(screen.queryByText(/supported file type/)).toBeNull();
+  });
+
+  it("opens its own agent picker only when the app does not handle the button", async () => {
+    const agents = [{ id: "default", name: "Default" }] as any;
+    const onSettingsPress = vi.fn();
+    await renderChat(<App inputProps={{ agents, onSettingsPress }} />);
+    fireEvent.click(screen.getByLabelText("Settings"));
+    expect(onSettingsPress).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("open-sheet")).toBeNull();
+  });
+
+  it("closes the keyboard when a message is sent", async () => {
+    const dismiss = vi.spyOn(Keyboard, "dismiss");
+    await renderChat(<App />);
+    type("hello");
+    await pressSend();
+    expect(dismiss).toHaveBeenCalled();
+    dismiss.mockRestore();
   });
 
   it("offers only the given attachment options", async () => {

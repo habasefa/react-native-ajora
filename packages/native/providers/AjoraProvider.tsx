@@ -13,6 +13,7 @@ import { z } from "zod";
 import {
   AjoraCoreRuntimeConnectionStatus,
   FrontendTool,
+  type AjoraErrorEvent,
 } from "../../core";
 import { AbstractAgent } from "@ag-ui/client";
 import { AjoraCoreReact } from "../lib/react-core";
@@ -124,6 +125,13 @@ export interface AjoraProviderProps {
    * built in.
    */
   iconFamilies?: AjoraIconFamilies;
+  /**
+   * Called once for each failure, including ones that the chat shows no
+   * message for, such as failed suggestions. The place to report to Sentry or
+   * a similar service. `error.kind` says what went wrong, `code` which
+   * operation failed.
+   */
+  onError?: (event: AjoraErrorEvent) => void;
 }
 
 const EMPTY_ICON_FAMILIES: AjoraIconFamilies = {};
@@ -177,6 +185,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   maxFollowUpRuns,
   preferences,
   iconFamilies = EMPTY_ICON_FAMILIES,
+  onError,
 }) => {
   const renderToolCallsList = useStableArrayProp<ReactToolCallRenderer<any>>(
     renderToolCalls,
@@ -282,6 +291,9 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     return combined;
   }, [renderToolCallsList, frontendToolsList, processedHumanInTheLoopTools]);
 
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+
   const ajora = useMemo(() => {
     const ajora = new AjoraCoreReact({
       runtimeUrl: chatApiEndpoint,
@@ -295,6 +307,9 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
       renderCustomMessages: renderCustomMessagesList,
       maxFollowUpRuns,
     });
+    // Not in an effect: a chat that throws on its first render reports that
+    // before any effect runs. It ends with the core itself.
+    ajora.subscribe({ onError: (event) => onErrorRef.current?.(event) });
 
     return ajora;
     // The effect below applies the other props to the existing core.

@@ -1,5 +1,6 @@
 import React, { forwardRef, useEffect } from "react";
 import {
+  Platform,
   StyleProp,
   StyleSheet,
   TextInput as RNTextInput,
@@ -12,6 +13,7 @@ import {
   type AjoraMentionSuggestionsProps,
   type MentionSuggestion,
 } from "../AjoraMentionSuggestions";
+import { isDark } from "../../../lib/color";
 import type { AjoraChatInputTheme } from "./types";
 
 export const LINE_HEIGHT = 20;
@@ -95,6 +97,10 @@ export const AjoraChatTextInput = forwardRef<RNTextInput, AjoraChatTextInputProp
           style={[styles.textInput, { color: colors?.text }, style]}
           placeholder={placeholder}
           placeholderTextColor={colors?.placeholder}
+          selectionColor={colors?.primary}
+          keyboardAppearance={
+            isDark(colors?.inputBackground ?? "") ? "dark" : "light"
+          }
           multiline
           textAlignVertical="top"
           autoCorrect
@@ -102,7 +108,10 @@ export const AjoraChatTextInput = forwardRef<RNTextInput, AjoraChatTextInputProp
           keyboardType="default"
           scrollEnabled
           testID={testID}
-          accessibilityLabel={placeholder}
+          // iOS adds the placeholder of an empty input to its label itself.
+          accessibilityLabel={
+            Platform.OS === "ios" && !value ? undefined : placeholder
+          }
           accessibilityHint="Enter your message here"
           {...props}
           {...textInputProps}

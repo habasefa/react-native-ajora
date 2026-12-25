@@ -60,3 +60,10 @@ export function dropFailedAnswer(messages: ReadonlyArray<Message>): Message[] {
   while (end > 0 && isAnswerText(messages[end - 1])) end--;
   return messages.slice(0, end);
 }
+
+/** The messages up to and including the last one of the user. */
+export function untilLastQuestion(messages: ReadonlyArray<Message>): Message[] {
+  let end = messages.length;
+  while (end > 0 && messages[end - 1].role !== "user") end--;
+  return messages.slice(0, end || messages.length);
+}

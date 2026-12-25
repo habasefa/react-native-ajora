@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_AGENT_ID } from "../../shared";
+import { AjoraError, DEFAULT_AGENT_ID } from "../../shared";
 import { AjoraCoreRuntimeConnectionStatus } from "../../core";
 import { useAjora } from "../providers/AjoraProvider";
 import { useAgent } from "./use-agent";
@@ -21,7 +21,7 @@ export interface UseHistoryResult {
   /** Whether older messages exist beyond the oldest currently loaded. */
   hasMore: boolean;
   /** Last error encountered (cleared on the next attempt). */
-  error: Error | null;
+  error: AjoraError | null;
   /**
    * Fetch the next earlier page of messages and prepend them to the agent's
    * `messages` array. No-op when there's no more history, when a load is
@@ -33,6 +33,8 @@ export interface UseHistoryResult {
    * connection error or pull-to-refresh.
    */
   reload: () => Promise<void>;
+  /** Repeat the request that failed: the initial page or an earlier one. */
+  retry: () => Promise<void>;
 }
 
 /**
@@ -60,7 +62,7 @@ export function useHistory({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [oldestMessageId, setOldestMessageId] = useState<string | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<AjoraError | null>(null);
 
   // Refs for guard checks so loadMore doesn't need state in its dep array.
   const isLoadingRef = useRef(false);
@@ -147,7 +149,7 @@ export function useHistory({
       if (controller.signal.aborted) return; // intentionally cancelled
       if (activeThreadRef.current !== target) return; // stale
       hasFailedRef.current = true;
-      setError(err instanceof Error ? err : new Error(String(err)));
+      setError(AjoraError.from(err));
       setHasMore(false);
       setOldestMessageId(null);
     } finally {
@@ -242,7 +244,7 @@ export function useHistory({
     } catch (err) {
       if (controller.signal.aborted) return; // intentionally cancelled
       if (activeThreadRef.current !== target) return; // stale
-      setError(err instanceof Error ? err : new Error(String(err)));
+      setError(AjoraError.from(err));
     } finally {
       if (activeThreadRef.current === target) {
         setIsLoadingMore(false);
@@ -255,6 +257,11 @@ export function useHistory({
     await runInitialLoad(threadId);
   }, [threadId, runInitialLoad]);
 
+  const retry = useCallback(
+    () => (hasFailedRef.current ? reload() : loadMore()),
+    [reload, loadMore],
+  );
+
   return {
     isLoading,
     isLoadingMore,
@@ -262,5 +269,6 @@ export function useHistory({
     error,
     loadMore,
     reload,
+    retry,
   };
 }

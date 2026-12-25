@@ -5,6 +5,7 @@
 
 import { Observable, from, defer, throwError } from "rxjs";
 import { catchError, mergeMap, switchMap } from "rxjs/operators";
+import { AjoraError, readResponseError } from "./errors";
 
 // Local type definitions matching @ag-ui/client
 enum HttpEventType {
@@ -116,26 +117,14 @@ export function patchedRunHttpRequest(
     return defer(() => {
       return from(_expoFetch(url, requestInit));
     }).pipe(
+      catchError((error) => {
+        if (requestInit.signal?.aborted) throw error;
+        throw AjoraError.from(error, { fallback: "network" });
+      }),
       switchMap((response) => {
         if (!response.ok) {
-          const contentType = response.headers.get("content-type") || "";
-          return from(response.text()).pipe(
-            mergeMap((text) => {
-              let payload: unknown = text;
-              if (contentType.includes("application/json")) {
-                try {
-                  payload = JSON.parse(text);
-                } catch {
-                  /* keep raw text */
-                }
-              }
-              const err: any = new Error(
-                `HTTP ${response.status}: ${typeof payload === "string" ? payload : JSON.stringify(payload)}`
-              );
-              err.status = response.status;
-              err.payload = payload;
-              return throwError(() => err);
-            })
+          return from(readResponseError(response)).pipe(
+            mergeMap((error) => throwError(() => error)),
           );
         }
 
@@ -161,11 +150,12 @@ export function patchedRunHttpRequest(
         if (!body) {
           return throwError(
             () =>
-              new Error(
+              new AjoraError(
                 "[ajora] expo/fetch returned a response with no body — " +
                   "streaming is not available on this runtime. Ensure " +
                   "`expo/fetch` is installed and that the server is sending " +
                   "Content-Type: text/event-stream.",
+                { kind: "configuration" },
               ),
           );
         }
@@ -173,11 +163,12 @@ export function patchedRunHttpRequest(
         if (typeof body.getReader !== "function") {
           return throwError(
             () =>
-              new Error(
+              new AjoraError(
                 "[ajora] expo/fetch returned a response body without " +
                   "`getReader()` — streaming is not supported. Check that " +
                   "`expo` is at a version that exports a WHATWG-compatible " +
                   "ReadableStream from `expo/fetch`.",
+                { kind: "configuration" },
               ),
           );
         }
@@ -186,9 +177,10 @@ export function patchedRunHttpRequest(
         if (!reader) {
           return throwError(
             () =>
-              new Error(
+              new AjoraError(
                 "[ajora] expo/fetch response body.getReader() returned " +
                   "null/undefined — cannot stream SSE events.",
+                { kind: "configuration" },
               ),
           );
         }
@@ -209,7 +201,11 @@ export function patchedRunHttpRequest(
               }
               subscriber.complete();
             } catch (error) {
-              subscriber.error(error);
+              subscriber.error(
+                requestInit.signal?.aborted
+                  ? error
+                  : AjoraError.from(error, { kind: "interrupted" }),
+              );
             }
           })();
 

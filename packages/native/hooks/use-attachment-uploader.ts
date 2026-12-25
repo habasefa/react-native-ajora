@@ -6,9 +6,18 @@ import {
   type UploadAttachmentFn,
 } from "../lib/uploader";
 
+export interface AttachmentRejection {
+  file: FileAttachment;
+  code: "too_many" | "too_large" | "type";
+  /** For developers. */
+  reason: string;
+  /** The limit that was exceeded: a number of files, or of bytes. */
+  limit?: number;
+}
+
 export interface AttachmentAddResult {
   accepted: FileAttachment[];
-  rejected: Array<{ file: FileAttachment; reason: string }>;
+  rejected: AttachmentRejection[];
 }
 
 export interface UseAttachmentUploaderOptions {
@@ -185,20 +194,25 @@ export function useAttachmentUploader(
         if (accepted.length >= remainingCapacity) {
           rejected.push({
             file,
+            code: "too_many",
             reason: `Attachment limit reached (${maxAttachments}).`,
+            limit: maxAttachments,
           });
           continue;
         }
         if (file.size !== undefined && file.size > maxFileSizeBytes) {
           rejected.push({
             file,
+            code: "too_large",
             reason: `File exceeds max size of ${maxFileSizeBytes} bytes.`,
+            limit: maxFileSizeBytes,
           });
           continue;
         }
         if (!mimeAllowed(file.mimeType, allowedMimeTypes)) {
           rejected.push({
             file,
+            code: "type",
             reason: `File type "${file.mimeType}" is not allowed.`,
           });
           continue;

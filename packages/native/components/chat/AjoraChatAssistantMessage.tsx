@@ -155,9 +155,10 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
       ]}
       accessibilityRole="button"
       accessibilityLabel={label}
+      hitSlop={4}
       accessibilityState={{ disabled, selected: isActive }}
     >
-      <Ionicons name={icon} size={16} color={iconColor} />
+      <Ionicons name={icon} size={18} color={iconColor} />
     </Pressable>
   );
 };
@@ -226,11 +227,11 @@ export function AjoraChatAssistantMessage({
         colorOverrides?.textSecondary ?? theme.colors.textSecondary,
       border: colorOverrides?.border ?? theme.colors.border,
       buttonBackground:
-        colorOverrides?.buttonBackground ?? theme.colors.surface,
+        colorOverrides?.buttonBackground ?? "transparent",
       buttonBackgroundHover:
-        colorOverrides?.buttonBackgroundHover ?? theme.colors.border,
+        colorOverrides?.buttonBackgroundHover ?? theme.colors.itemSelected,
       buttonBackgroundActive:
-        colorOverrides?.buttonBackgroundActive ?? theme.colors.itemSelected,
+        colorOverrides?.buttonBackgroundActive ?? "transparent",
       accent: colorOverrides?.accent ?? theme.colors.primary,
       success: colorOverrides?.success ?? theme.colors.success,
       error: colorOverrides?.error ?? theme.colors.error,
@@ -270,7 +271,7 @@ export function AjoraChatAssistantMessage({
       onCopy?.(message.content);
       setTimeout(() => setCopied(false), 2000);
     } catch (err) {
-      console.error("Failed to copy message:", err);
+      console.warn("Failed to copy message:", err);
       notifyError();
     }
   }, [message.content, onCopy, notifySuccess, notifyError]);
@@ -475,11 +476,12 @@ export namespace AjoraChatAssistantMessage {
       () => ({
         textColor: colors?.text ?? ajoraTheme.colors.text,
         mutedColor: ajoraTheme.colors.textSecondary,
-        codeBg: ajoraTheme.colors.surface,
+        codeBg: ajoraTheme.colors.assistantBubble,
         borderColor: ajoraTheme.colors.border,
-        linkColor: ajoraTheme.colors.primary,
+        linkColor: colors?.text ?? ajoraTheme.colors.text,
         fontSize: ajoraTheme.typography.sizes.lg,
         lineHeight: ajoraTheme.typography.sizes.lg * ajoraTheme.typography.lineHeights.normal,
+        fontFamily: ajoraTheme.typography.reading,
       }),
       [ajoraTheme, colors?.text],
     );
@@ -525,7 +527,7 @@ export namespace AjoraChatAssistantMessage {
         icon={copied ? "checkmark" : "copy-outline"}
         label={
           copied
-            ? "Copied"
+            ? labels.assistantMessageToolbarCopyCodeCopiedLabel
             : (labels.assistantMessageToolbarCopyMessageLabel ?? "Copy")
         }
         isActive={copied}
@@ -626,34 +628,27 @@ export namespace AjoraChatAssistantMessage {
 const styles = StyleSheet.create({
   container: {
     paddingVertical: 6,
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
   },
   markdownContainer: {
     paddingVertical: 0,
   },
   toolbar: {
     width: "100%",
-    marginTop: 12,
+    marginTop: 4,
   },
   toolbarInner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    // The first icon, not its touch area, lines up with the text.
+    marginLeft: -9,
   },
   toolbarButton: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     borderRadius: 8,
-    // backgroundColor: COLORS.buttonBackground, // Set via inline style
     alignItems: "center",
     justifyContent: "center",
-  },
-  toolbarButtonActive: {
-    // backgroundColor: COLORS.buttonBackgroundActive, // Set via inline style
-  },
-  toolbarButtonPressed: {
-    // backgroundColor: COLORS.buttonBackgroundHover, // Set via inline style
-    transform: [{ scale: 0.95 }],
   },
   toolbarButtonDisabled: {
     opacity: 0.5,

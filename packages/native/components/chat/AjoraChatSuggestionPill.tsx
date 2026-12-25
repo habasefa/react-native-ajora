@@ -66,7 +66,7 @@ export const AjoraChatSuggestionPill = React.forwardRef<
 
   const colors: AjoraChatSuggestionPillColors = React.useMemo(
     () => ({
-      background: colorOverrides?.background ?? theme.colors.surface,
+      background: colorOverrides?.background ?? "transparent",
       border: colorOverrides?.border ?? theme.colors.border,
       text: colorOverrides?.text ?? theme.colors.text,
       icon: colorOverrides?.icon ?? theme.colors.textSecondary,
@@ -84,6 +84,8 @@ export const AjoraChatSuggestionPill = React.forwardRef<
       ref={ref}
       onPress={onPress}
       disabled={isLoading || disabled}
+      hitSlop={2}
+      accessibilityRole="button"
       style={({ pressed }) => [
         styles.button,
         {
@@ -123,7 +125,7 @@ const styles = StyleSheet.create({
     height: 40,
     paddingHorizontal: 16,
     borderRadius: 20,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     marginRight: 8,
     marginBottom: 8,
   },
@@ -140,7 +142,6 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 14,
-    fontWeight: "500",
   },
 });
 

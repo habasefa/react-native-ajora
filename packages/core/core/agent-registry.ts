@@ -3,6 +3,8 @@ import {
   logger,
   RuntimeInfo,
   RuntimeModelInfo,
+  AjoraError,
+  readResponseError,
 } from "../../shared";
 import { ProxiedAjoraRuntimeAgent } from "../agent";
 import type { AjoraCore } from "./core";
@@ -22,24 +24,14 @@ const RETRY_BASE_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 30_000;
 const INFO_TIMEOUT_MS = 15_000;
 
-/** The runtime answered a `/info` request with an error status. */
-class RuntimeInfoError extends Error {
-  constructor(readonly status: number) {
-    super(`Runtime info request failed with status ${status}`);
-    this.name = "RuntimeInfoError";
-  }
-}
-
 /**
  * Whether the same request may succeed later. A 4xx means that the URL or the
  * headers are wrong, except for a timeout (408), "too early" (425) and rate
  * limiting (429). Everything else, including a body that is not runtime info
  * (e.g. a Wi-Fi login page), can be temporary.
  */
-function isRetryable(error: unknown): boolean {
-  if (!(error instanceof RuntimeInfoError)) return true;
-  const { status } = error;
-  return status < 400 || status >= 500 || [408, 425, 429].includes(status);
+function isRetryable(error: AjoraError): boolean {
+  return error.status === undefined || error.isRetryable;
 }
 
 /**
@@ -406,8 +398,9 @@ export class AgentRegistry {
         AjoraCoreRuntimeConnectionStatus.Connected,
       );
       await this.notifyAgentsChanged();
-    } catch (error) {
+    } catch (cause) {
       if (isStale()) return;
+      const error = AjoraError.from(cause, { fallback: "network" });
       this._failedAttempts++;
       this._canRetry = isRetryable(error);
       if (this._canRetry && !this._disposed) {
@@ -430,15 +423,11 @@ export class AgentRegistry {
       }
       await this.notifyAgentsChanged();
 
-      const message =
-        error instanceof Error ? error.message : JSON.stringify(error);
       logger.warn(
-        `Failed to load runtime info (${this.runtimeUrl}/info): ${message}`,
+        `Failed to load runtime info (${this.runtimeUrl}/info): ${error.message}`,
       );
-      const runtimeError =
-        error instanceof Error ? error : new Error(String(error));
       await (this.core as unknown as AjoraCoreFriendsAccess).emitError({
-        error: runtimeError,
+        error,
         code: AjoraCoreErrorCode.RUNTIME_INFO_FETCH_FAILED,
         context: {
           runtimeUrl: this.runtimeUrl,
@@ -457,8 +446,9 @@ export class AgentRegistry {
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
             reject(
-              new Error(
+              new AjoraError(
                 `Runtime info request got no answer within ${INFO_TIMEOUT_MS}ms`,
+                { kind: "timeout" },
               ),
             );
             controller.abort();
@@ -492,7 +482,7 @@ export class AgentRegistry {
         signal,
       });
       if ("ok" in response && !(response as Response).ok) {
-        throw new RuntimeInfoError(response.status);
+        throw await readResponseError(response);
       }
       return (await response.json()) as RuntimeInfo;
     }
@@ -502,7 +492,7 @@ export class AgentRegistry {
       signal,
     });
     if ("ok" in response && !(response as Response).ok) {
-      throw new RuntimeInfoError(response.status);
+      throw await readResponseError(response);
     }
     return (await response.json()) as RuntimeInfo;
   }

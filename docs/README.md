@@ -19,6 +19,7 @@ the UI and behavior.
 | [Getting started](getting-started.md)                     | Install peer dependencies and configure native projects              |
 | [Core concepts](core-concepts.md)                         | Understand providers, transports, agents, threads, and models        |
 | [Chat UI](chat-ui.md)                                     | Choose chat, popup, or sidebar; customize slots and callbacks        |
+| [Error handling](error-handling.md)                       | Report errors, change what users see, or send errors from a server   |
 | [Hooks and tools](hooks-and-tools.md)                     | Attach context, define tools, render tool calls, or request approval |
 | [Theming and customization](theming-and-customization.md) | Set themes, override styles, and enable attachment uploads           |
 | [API reference](api-reference.md)                         | Look up public props, hook arguments, and return values              |

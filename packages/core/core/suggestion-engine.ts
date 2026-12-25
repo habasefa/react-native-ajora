@@ -1,6 +1,7 @@
 import { AbstractAgent, Message, Tool } from "@ag-ui/client";
-import { randomUUID, partialJSONParse } from "../../shared";
-import type { AjoraCoreFriendsAccess } from "./core-types";
+import { AjoraError, randomUUID, partialJSONParse } from "../../shared";
+import { AjoraCoreErrorCode, type AjoraCoreFriendsAccess } from "./core-types";
+import { toRunError } from "../utils/run-error";
 import {
   DynamicSuggestionsConfig,
   StaticSuggestionsConfig,
@@ -93,7 +94,7 @@ export class SuggestionEngine {
           void this.notifySuggestionsStartedLoading(agentId);
         }
         this.generateSuggestions(suggestionId, config, agentId).catch((error) => {
-          console.warn("Error generating suggestions:", error);
+          this.reportFailure(error, agentId);
           // Ensure loading state is cleared even on unhandled errors.
           this.finalizeSuggestions(suggestionId, agentId);
           const running = this._runningSuggestions[agentId];
@@ -138,6 +139,25 @@ export class SuggestionEngine {
   }
 
   /**
+   * The chat works without suggestions, so a failure is only reported to the
+   * app, not to the user.
+   */
+  private reportFailure(
+    error: unknown,
+    agentId: string,
+    provider?: AbstractAgent,
+  ): void {
+    const wasCleared =
+      provider && !this._runningSuggestions[agentId]?.includes(provider);
+    if (wasCleared) return;
+    void this.core.emitError({
+      error,
+      code: AjoraCoreErrorCode.SUGGESTIONS_FAILED,
+      context: { agentId },
+    });
+  }
+
+  /**
    * Generate suggestions using a provider agent
    */
   private async generateSuggestions(
@@ -151,14 +171,16 @@ export class SuggestionEngine {
         config.providerAgentId ?? "default",
       );
       if (!suggestionsProviderAgent) {
-        throw new Error(
-          `Suggestions provider agent not found: ${config.providerAgentId}`,
+        throw new AjoraError(
+          `Suggestions provider agent not found: ${config.providerAgentId ?? "default"}`,
+          { kind: "configuration" },
         );
       }
       const suggestionsConsumerAgent = this.core.getAgent(consumerAgentId);
       if (!suggestionsConsumerAgent) {
-        throw new Error(
+        throw new AjoraError(
           `Suggestions consumer agent not found: ${consumerAgentId}`,
+          { kind: "configuration" },
         );
       }
 
@@ -218,10 +240,13 @@ export class SuggestionEngine {
               true,
             );
           },
+          onRunErrorEvent: ({ event }) => {
+            this.reportFailure(toRunError(event), consumerAgentId, clonedAgent);
+          },
         },
       );
     } catch (error) {
-      console.warn("Error generating suggestions:", error);
+      this.reportFailure(error, consumerAgentId, agent);
     } finally {
       // Finalize suggestions by marking them as no longer loading
       this.finalizeSuggestions(suggestionId, consumerAgentId);

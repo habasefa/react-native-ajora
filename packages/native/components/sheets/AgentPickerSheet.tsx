@@ -351,6 +351,8 @@ export const AgentPickerSheet = forwardRef<
   if (!agents || agents.length === 0) {
     return (
       <BottomSheetModal
+        // Otherwise screen readers see one element instead of the content.
+        accessible={false}
         ref={ref}
         snapPoints={["30%"]}
         enableDynamicSizing={false}
@@ -389,6 +391,8 @@ export const AgentPickerSheet = forwardRef<
 
   return (
     <BottomSheetModal
+      // Otherwise screen readers see one element instead of the content.
+      accessible={false}
       ref={ref}
       snapPoints={snapPoints}
       enableDynamicSizing={false}
@@ -482,7 +486,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 14,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: "transparent",
     gap: 14,
   },
@@ -503,10 +507,9 @@ const styles = StyleSheet.create({
   },
   optionLabel: {
     fontSize: 16,
-    fontWeight: "500",
   },
   optionLabelSelected: {
-    fontWeight: "600",
+    fontWeight: "500",
   },
   optionDescription: {
     fontSize: 14,
@@ -518,9 +521,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
+    fontSize: 12,
+    fontWeight: "500",
   },
   emptyContainer: {
     flex: 1,

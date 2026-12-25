@@ -2,6 +2,8 @@ import * as React from "react";
 import { useCallback } from "react";
 import { View, Text, StyleSheet, Pressable, StyleProp, ViewStyle, TextStyle } from "react-native";
 import { useAjoraChatConfiguration, AjoraChatDefaultLabels } from "../../providers/AjoraChatConfigurationProvider";
+import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
+import { AjoraIcon } from "../../lib/icons";
 import { renderSlot, WithSlots } from "../../lib/slots";
 
 type HeaderSlots = {
@@ -24,6 +26,7 @@ export function AjoraModalHeader({
   style,
   ...rest
 }: AjoraModalHeaderProps) {
+  const { colors } = useAjoraTheme();
   const configuration = useAjoraChatConfiguration();
 
   const fallbackTitle = configuration?.labels.modalHeaderTitle ?? AjoraChatDefaultLabels.modalHeaderTitle;
@@ -57,7 +60,17 @@ export function AjoraModalHeader({
    
   return (
      
-    <View style={[styles.header, style]} {...rest}>
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: colors.background,
+          borderBottomColor: colors.border,
+        },
+        style,
+      ]}
+      {...rest}
+    >
       {/* @ts-ignore */}
       <View style={styles.titleContainer}>{BoundTitle}</View>
       {/* @ts-ignore */}
@@ -67,33 +80,44 @@ export function AjoraModalHeader({
 }
 
 export namespace AjoraModalHeader {
-  export const Title: React.FC<{ children: React.ReactNode; style?: StyleProp<TextStyle> }> = ({ children, style, ...props }) => (
-     
-    <Text style={[styles.title, style]} {...props}>
-      {children}
-    </Text>
-  );
+  export const Title: React.FC<{ children: React.ReactNode; style?: StyleProp<TextStyle> }> = ({ children, style, ...props }) => {
+    const { colors } = useAjoraTheme();
+    return (
+      <Text
+        style={[styles.title, { color: colors.text }, style]}
+        numberOfLines={1}
+        accessibilityRole="header"
+        {...props}
+      >
+        {children}
+      </Text>
+    );
+  };
 
   export const CloseButton: React.FC<{ onPress?: () => void; style?: StyleProp<ViewStyle> }> = ({
     style,
     onPress,
     ...props
-  }) => (
-     
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.closeButton,
-        pressed && styles.pressed,
-        style,
-      ]}
-      aria-label="Close"
-      {...props}
-    >
-      {/* @ts-ignore */}
-      <Text style={styles.closeIcon}>✕</Text>
-    </Pressable>
-  );
+  }) => {
+    const { colors } = useAjoraTheme();
+    const labels =
+      useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
+    return (
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.closeButton,
+          pressed && styles.pressed,
+          style,
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel={labels.chatToggleCloseLabel}
+        {...props}
+      >
+        <AjoraIcon name="close" size={24} color={colors.iconDefault} />
+      </Pressable>
+    );
+  };
 }
 
 const styles = StyleSheet.create({
@@ -102,36 +126,29 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    borderBottomWidth: 1,
-    borderBottomColor: "#E5E5EA",
-    backgroundColor: "#FFFFFF",
-    paddingHorizontal: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 8,
   },
   titleContainer: {
     flex: 1,
     alignItems: "center",
-    paddingLeft: 32,
+    paddingLeft: 44,
   },
   title: {
     fontSize: 17,
     fontWeight: "600",
-    color: "#000000",
   },
   closeContainer: {
-    width: 32,
+    width: 44,
     alignItems: "center",
     justifyContent: "center",
   },
   closeButton: {
-    width: 32,
-    height: 32,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 16,
-  },
-  closeIcon: {
-    fontSize: 20,
-    color: "#8E8E93",
+    borderRadius: 22,
   },
   pressed: {
     opacity: 0.5,

@@ -1,195 +1,174 @@
 import * as React from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { AjoraIcon } from "../../lib/icons";
 import { defineToolCallRenderer } from "../../lib/define-tool-call-renderer";
+import {
+  AjoraChatDefaultLabels,
+  useAjoraChatConfiguration,
+} from "../../providers/AjoraChatConfigurationProvider";
+import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 
-/**
- * WildcardToolCallRender for React Native.
- * Provides a fallback renderer for any tool call that doesn't have a specific renderer.
- */
+/** `search_web` and `searchWeb` both become "Search web". */
+export function readableToolName(name: string): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_\-.\s]+/g, " ")
+    .trim()
+    .toLowerCase();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : name;
+}
+
+/** JSON is indented, everything else stays as it is. */
+function readableValue(value: unknown): string {
+  if (typeof value !== "string") return JSON.stringify(value ?? {}, null, 2);
+  try {
+    const parsed = JSON.parse(value);
+    return typeof parsed === "object"
+      ? JSON.stringify(parsed, null, 2)
+      : value;
+  } catch {
+    return value;
+  }
+}
+
+/** Shows tool calls that have no renderer of their own. */
 export const WildcardToolCallRender = defineToolCallRenderer({
   name: "*",
   render: function WildcardToolCall({ args, result, name, status }) {
     const [isExpanded, setIsExpanded] = React.useState(false);
+    const { colors } = useAjoraTheme();
+    const labels =
+      useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
 
-    const isActive = status === "inProgress" || status === "executing";
     const isComplete = status === "complete";
-
-    const statusStyles = isActive
-      ? styles.statusActive
+    // How the library, and most servers, report a tool that failed.
+    const isFailed =
+      isComplete && typeof result === "string" && /^Error:/.test(result);
+    const title = readableToolName(name);
+    const state = isFailed
+      ? labels.toolCallFailedLabel
       : isComplete
-      ? styles.statusComplete
-      : styles.statusIdle;
+        ? labels.toolCallCompleteLabel
+        : labels.toolCallRunningLabel;
 
     return (
-       
-      <View style={styles.container}>
-        {/* @ts-ignore */}
-        <View style={styles.card}>
-          {/* @ts-ignore */}
-          <Pressable
-            onPress={() => setIsExpanded(!isExpanded)}
-            style={styles.header}
-          >
-            {/* @ts-ignore */}
-            <View style={styles.headerLeft}>
-              {/* @ts-ignore */}
-              <Text style={[styles.arrow, isExpanded && styles.arrowExpanded]}>
-                ▶
-              </Text>
-              {/* @ts-ignore */}
-              <View style={styles.indicator} />
-              {/* @ts-ignore */}
-              <Text style={styles.name} numberOfLines={1}>
-                {name}
-              </Text>
-            </View>
-            {/* @ts-ignore */}
-            <View style={[styles.statusBadge, statusStyles]}>
-              {/* @ts-ignore */}
-              <Text style={[styles.statusText, isActive ? styles.statusTextActive : isComplete ? styles.statusTextComplete : styles.statusTextIdle]}>
-                {String(status)}
-              </Text>
-            </View>
-          </Pressable>
+      <View style={[styles.card, { borderColor: colors.border }]}>
+        <Pressable
+          onPress={() => setIsExpanded((expanded) => !expanded)}
+          style={styles.header}
+          accessibilityRole="button"
+          accessibilityLabel={`${title}, ${state}`}
+          accessibilityState={{ expanded: isExpanded, busy: !isComplete }}
+        >
+          <View style={styles.status}>
+            {isComplete ? (
+              <AjoraIcon
+                name={isFailed ? "alert-circle-outline" : "checkmark"}
+                size={18}
+                color={isFailed ? colors.error : colors.textSecondary}
+              />
+            ) : (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            )}
+          </View>
+          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+            {title}
+          </Text>
+          {isFailed ? (
+            <Text style={[styles.failed, { color: colors.error }]}>
+              {state}
+            </Text>
+          ) : null}
+          <AjoraIcon
+            name={isExpanded ? "chevron-up" : "chevron-down"}
+            size={16}
+            color={colors.textSecondary}
+          />
+        </Pressable>
 
-          {isExpanded && (
-             
-            <View style={styles.content}>
-              {/* @ts-ignore */}
-              <View style={styles.section}>
-                {/* @ts-ignore */}
-                <Text style={styles.sectionTitle}>Arguments</Text>
-                {/* @ts-ignore */}
-                <View style={styles.codeBlock}>
-                  {/* @ts-ignore */}
-                  <Text style={styles.codeText}>
-                    {JSON.stringify(args ?? {}, null, 2)}
-                  </Text>
-                </View>
-              </View>
-
-              {result !== undefined && (
-                 
-                <View style={styles.section}>
-                  {/* @ts-ignore */}
-                  <Text style={styles.sectionTitle}>Result</Text>
-                  {/* @ts-ignore */}
-                  <View style={styles.codeBlock}>
-                    {/* @ts-ignore */}
-                    <Text style={styles.codeText}>
-                      {typeof result === "string"
-                        ? result
-                        : JSON.stringify(result, null, 2)}
-                    </Text>
-                  </View>
-                </View>
-              )}
-            </View>
-          )}
-        </View>
+        {isExpanded ? (
+          <View style={[styles.content, { borderTopColor: colors.border }]}>
+            <Section title={labels.toolCallArgumentsLabel} value={args} />
+            {result !== undefined ? (
+              <Section title={labels.toolCallResultLabel} value={result} />
+            ) : null}
+          </View>
+        ) : null}
       </View>
     );
   },
 });
 
+function Section({ title, value }: { title: string; value: unknown }) {
+  const { colors } = useAjoraTheme();
+  return (
+    <View style={styles.section}>
+      <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+        {title}
+      </Text>
+      <Text
+        style={[
+          styles.code,
+          { color: colors.text, backgroundColor: colors.assistantBubble },
+        ]}
+        selectable
+      >
+        {readableValue(value)}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    marginTop: 8,
-    paddingBottom: 8,
-  },
   card: {
+    marginVertical: 6,
     borderRadius: 12,
-    borderWidth: 1,
-    borderColor: "#E5E5E7",
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
-    padding: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: "hidden",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    minHeight: 44,
+    paddingHorizontal: 12,
+    gap: 10,
   },
-  headerLeft: {
-    flexDirection: "row",
+  status: {
+    width: 20,
     alignItems: "center",
-    flex: 1,
-  },
-  arrow: {
-    fontSize: 10,
-    color: "#8E8E93",
-    marginRight: 8,
-  },
-  arrowExpanded: {
-    transform: [{ rotate: "90deg" }],
-  },
-  indicator: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "#007AFF",
-    marginRight: 8,
   },
   name: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: "#1C1C1E",
     flex: 1,
+    fontSize: 14,
   },
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  statusActive: {
-    backgroundColor: "#FFF7E6",
-  },
-  statusComplete: {
-    backgroundColor: "#E6FFFA",
-  },
-  statusIdle: {
-    backgroundColor: "#F2F2F7",
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  statusTextActive: {
-    color: "#D48806",
-  },
-  statusTextComplete: {
-    color: "#08979C",
-  },
-  statusTextIdle: {
-    color: "#8E8E93",
+  failed: {
+    fontSize: 14,
   },
   content: {
-    marginTop: 12,
+    padding: 12,
+    gap: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
   section: {
-    marginBottom: 12,
+    gap: 6,
   },
   sectionTitle: {
-    fontSize: 10,
-    fontWeight: "bold",
-    color: "#8E8E93",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 4,
-  },
-  codeBlock: {
-    backgroundColor: "#F8F8F8",
-    borderRadius: 6,
-    padding: 8,
-  },
-  codeText: {
     fontSize: 12,
-    fontFamily: "Courier",
-    color: "#1C1C1E",
+  },
+  code: {
+    padding: 10,
+    borderRadius: 8,
+    overflow: "hidden",
+    fontSize: 12,
+    lineHeight: 18,
+    fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
   },
 });
 

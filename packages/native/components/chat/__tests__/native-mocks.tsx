@@ -200,11 +200,13 @@ export const reanimated = {
   default: { View: box("div") },
   useAnimatedStyle: () => ({}),
   useReducedMotion: () => false,
+  useSharedValue: (value: unknown) => ({ value }),
+  useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
 };
 
 export const keyboardController = {
   KeyboardProvider: ({ children }: any) => children,
-  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 } }),
+  useReanimatedKeyboardAnimation: () => ({ height: { value: 0 }, progress: { value: 0 } }),
 };
 
 export const icon = {

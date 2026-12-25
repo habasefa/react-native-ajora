@@ -1,5 +1,6 @@
 import React, { createContext, useContext, ReactNode, useMemo } from "react";
 import { Platform } from "react-native";
+import { readableOn } from "../lib/color";
 
 // ============================================================================
 // Theme Types
@@ -22,6 +23,11 @@ export interface AjoraShadow {
 export interface AjoraColors {
   /** Primary brand color */
   primary: string;
+  /**
+   * Icons and text on `primary`. Black or white, whichever is readable, when
+   * only `primary` is customized.
+   */
+  onPrimary: string;
   /** Primary color variant (darker/lighter) */
   primaryVariant: string;
   /** Background color for screens */
@@ -34,8 +40,10 @@ export interface AjoraColors {
   textSecondary: string;
   /** Border color */
   border: string;
-  /** Error color */
+  /** Error text and icons */
   error: string;
+  /** Background behind error text */
+  errorBackground: string;
   /** Success color */
   success: string;
   /** Warning color */
@@ -44,7 +52,10 @@ export interface AjoraColors {
   userBubble: string;
   /** User message bubble text */
   userBubbleText: string;
-  /** Assistant message bubble background */
+  /**
+   * Background of blocks that belong to an answer, such as the loading dots.
+   * The answer's text itself has no bubble.
+   */
   assistantBubble: string;
   /** Assistant message bubble text */
   assistantBubbleText: string;
@@ -72,6 +83,8 @@ export interface AjoraTypography {
   medium: string;
   /** Font family for bold weight */
   bold: string;
+  /** Font family of the assistant's answers and of large titles */
+  reading: string;
   /** Font sizes */
   sizes: {
     xs: number;
@@ -182,6 +195,7 @@ const defaultTypography: AjoraTypography = {
   medium:
     Platform.select({ ios: "System", android: "Roboto-Medium" }) ?? "System",
   bold: Platform.select({ ios: "System", android: "Roboto-Bold" }) ?? "System",
+  reading: Platform.select({ ios: "Georgia", android: "serif" }) ?? "Georgia",
   sizes: {
     xs: 10,
     sm: 12,
@@ -229,31 +243,33 @@ const defaultShadows: AjoraShadows = {
 };
 
 /**
- * Default light theme
+ * Default light theme: warm paper, ink text and one clay accent.
  */
 export const lightTheme: AjoraTheme = {
   name: "light",
   colors: {
-    primary: "#18181B", // zinc-950
-    primaryVariant: "#27272A", // zinc-800
-    background: "#FFFFFF",
+    primary: "#C15F3C",
+    onPrimary: "#FFFFFF",
+    primaryVariant: "#A84F2F",
+    background: "#FAF9F5",
     surface: "#FFFFFF",
-    text: "#09090B", // zinc-950
-    textSecondary: "#71717A", // zinc-500
-    border: "#E4E4E7", // zinc-200
-    error: "#EF4444",
-    success: "#10B981",
-    warning: "#F59E0B",
-    userBubble: "#3F3F46", // zinc-700 (Distinct dark gray, not black)
-    userBubbleText: "#FAFAFA", // zinc-50
-    assistantBubble: "#F4F4F5", // zinc-100
-    assistantBubbleText: "#09090B", // zinc-950
+    text: "#141413",
+    textSecondary: "#6B6A64",
+    border: "#DEDCD3",
+    error: "#7F2C28",
+    errorBackground: "#F7ECEC",
+    success: "#265B19",
+    warning: "#5A4815",
+    userBubble: "#F0EEE6",
+    userBubbleText: "#141413",
+    assistantBubble: "#F5F4ED",
+    assistantBubbleText: "#141413",
     inputBackground: "#FFFFFF",
-    placeholder: "#A1A1AA", // zinc-400
-    iconDefault: "#71717A", // zinc-500
-    iconActive: "#18181B", // zinc-950
-    itemSelected: "#F4F4F5", // zinc-100
-    itemSelectedText: "#18181B", // zinc-950
+    placeholder: "#73726C",
+    iconDefault: "#6B6A64",
+    iconActive: "#141413",
+    itemSelected: "#F0EEE6",
+    itemSelectedText: "#141413",
   },
   typography: defaultTypography,
   spacing: defaultSpacing,
@@ -267,26 +283,28 @@ export const lightTheme: AjoraTheme = {
 export const darkTheme: AjoraTheme = {
   name: "dark",
   colors: {
-    primary: "#FAFAFA", // zinc-50
-    primaryVariant: "#F4F4F5", // zinc-100
-    background: "#09090B", // zinc-950
-    surface: "#09090B", // zinc-950
-    text: "#FAFAFA", // zinc-50
-    textSecondary: "#A1A1AA", // zinc-400
-    border: "#27272A", // zinc-800
-    error: "#F87171",
-    success: "#34D399",
-    warning: "#FBBF24",
-    userBubble: "#3F3F46", // zinc-700 (Distinct lighter gray)
-    userBubbleText: "#FAFAFA", // zinc-50
-    assistantBubble: "#27272A", // zinc-800 (Darker gray)
-    assistantBubbleText: "#FAFAFA", // zinc-50
-    inputBackground: "#09090B",
-    placeholder: "#71717A", // zinc-500
-    iconDefault: "#A1A1AA", // zinc-400
-    iconActive: "#FAFAFA", // zinc-50
-    itemSelected: "#27272A", // zinc-800
-    itemSelectedText: "#FAFAFA", // zinc-50
+    primary: "#D97757",
+    onPrimary: "#FFFFFF",
+    primaryVariant: "#C6613F",
+    background: "#262624",
+    surface: "#30302E",
+    text: "#FAF9F5",
+    textSecondary: "#B5B3A9",
+    border: "#474641",
+    error: "#EE8884",
+    errorBackground: "#4A2A28",
+    success: "#7AB948",
+    warning: "#D1A041",
+    userBubble: "#3D3D3A",
+    userBubbleText: "#FAF9F5",
+    assistantBubble: "#30302E",
+    assistantBubbleText: "#FAF9F5",
+    inputBackground: "#30302E",
+    placeholder: "#9C9A92",
+    iconDefault: "#B5B3A9",
+    iconActive: "#FAF9F5",
+    itemSelected: "#3B3A37",
+    itemSelectedText: "#FAF9F5",
   },
   typography: defaultTypography,
   spacing: defaultSpacing,
@@ -336,6 +354,18 @@ function deepMerge<T extends Record<string, any>>(
   return result;
 }
 
+function customizeTheme(
+  base: AjoraTheme,
+  customizations: AjoraThemeCustomization,
+): AjoraTheme {
+  const theme = deepMerge(base, customizations as Partial<AjoraTheme>);
+  const { primary, onPrimary } = customizations.colors ?? {};
+  if (primary && !onPrimary) {
+    theme.colors = { ...theme.colors, onPrimary: readableOn(primary) };
+  }
+  return theme;
+}
+
 /**
  * Theme provider component
  * Wraps your app to provide theming to all Ajora components
@@ -361,7 +391,7 @@ export function AjoraThemeProvider({
 
   const mergedTheme = useMemo(() => {
     if (!theme) return baseTheme;
-    return deepMerge(baseTheme, theme as Partial<AjoraTheme>);
+    return customizeTheme(baseTheme, theme);
   }, [baseTheme, theme]);
 
   return (
@@ -413,5 +443,5 @@ export function createAjoraTheme(
   baseTheme: "light" | "dark" = "light",
 ): AjoraTheme {
   const base = baseTheme === "dark" ? darkTheme : lightTheme;
-  return deepMerge(base, customizations as Partial<AjoraTheme>);
+  return customizeTheme(base, customizations);
 }

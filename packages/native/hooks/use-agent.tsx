@@ -1,6 +1,6 @@
 import { useAjora } from "../providers/AjoraProvider";
 import { useMemo, useEffect, useReducer, useRef } from "react";
-import { DEFAULT_AGENT_ID } from "../../shared";
+import { AjoraError, DEFAULT_AGENT_ID } from "../../shared";
 import { AbstractAgent } from "@ag-ui/client";
 import {
   ProxiedAjoraRuntimeAgent,
@@ -109,12 +109,13 @@ export function useAgent({ agentId, updates }: UseAgentProps = {}) {
     const runtimePart = isRuntimeConfigured
       ? `runtimeUrl=${ajora.runtimeUrl}`
       : "no runtimeUrl";
-    throw new Error(
+    throw new AjoraError(
       `useAgent: Agent '${agentId}' not found after runtime sync (${runtimePart}). ` +
         (knownAgents.length
           ? `Known agents: [${knownAgents.join(", ")}]`
           : "No agents registered.") +
         " Verify your runtime /info and/or agents__unsafe_dev_only.",
+      { kind: "configuration" },
     );
     // `ajora` is one mutable object: the other values say when to read it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps

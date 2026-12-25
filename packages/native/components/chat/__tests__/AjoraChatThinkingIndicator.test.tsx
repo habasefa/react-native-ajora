@@ -52,9 +52,10 @@ vi.mock("react-native-reanimated", () => {
     useAnimatedStyle: (fn: () => unknown) => fn(),
     useSharedValue: (init: number) => ({ value: init }),
     withTiming: (val: number) => val,
-    withSequence: (val: number) => val,
-    interpolate: (val: number) => val,
-    runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
+    withRepeat: (val: number) => val,
+    cancelAnimation: () => {},
+    useReducedMotion: () => false,
+    Easing: { linear: (val: number) => val },
   };
 });
 

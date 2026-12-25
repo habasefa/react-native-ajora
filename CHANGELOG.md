@@ -8,6 +8,17 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Added
 
+- `AjoraError`, the type of every failure that the library reports. `kind` says
+  what went wrong; `isRetryable`, `retryAfterMs`, `status` and `requestId` help to
+  handle it. See [Error handling](docs/error-handling.md).
+- `onError` on `AjoraProvider` is called once for each failure.
+- `retry` from `useHistory` repeats the load that failed.
+- `describeError` on `AjoraChat` changes the text and button of an error.
+- Labels for every error text, and for the default tool call card.
+- `onPrimary` and `errorBackground` colors and the `reading` font in themes, and
+  the presets `claudeDark`, `neutral` and `neutralDark`.
+- The composer says why a file was refused, unless the app handles
+  `onAttachmentRejected`.
 - `anchorLatestUserMessage` on the `scrollView` slot moves each new question to
   the top of the list and leaves room below it for the answer.
 - `onScroll`, `onScrollBeginDrag` and `onScrollEndDrag` on the `scrollView` slot
@@ -29,6 +40,27 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Changed
 
+- **Breaking:** the default theme has a new look: warm colors, one clay accent, a
+  serif font for answers, and answers without a bubble. The presets `neutral` and
+  `neutralDark` keep the previous colors.
+- **Breaking:** errors show a text for users instead of the server's message. A
+  server can send its own text as `userMessage`.
+- **Breaking:** `FetchHistoryError` is replaced by `AjoraError`. Its `status` is
+  undefined, not 0, when there was no response.
+- **Breaking:** the `errorMessage` slot receives `error` instead of `message`.
+- **Breaking:** each failure is reported once to `onError` subscribers. A failed
+  run used to be reported by several codes.
+- **Breaking:** `onSettingsPress` replaces opening the agent picker instead of
+  being called in addition to it.
+- Sending a message closes the keyboard.
+- With the keyboard open, an empty chat keeps its title in place and hides its
+  suggestions, and the composer sits right above the keyboard.
+- "Try again" after a lost connection fetches the answer that the server finished
+  before it asks again.
+- An answer that failed shows no toolbar and no suggestions.
+- Failed reads, such as history, are repeated with growing pauses.
+- Loading history shows a skeleton instead of a spinner.
+- The default empty state says "Ask me anything".
 - `isStreaming` passed to a custom `scrollView` is now true for the whole run,
   not only after the first text of the answer.
 - Frontend tools called in a run that ends with `RUN_ERROR` are not executed.
@@ -53,10 +85,12 @@ project follows semantic versioning where practical during the pre-1.0 period.
   phones without fine vibration control can play.
 - Display math has the background color of code.
 - `expo-haptics` is declared as an optional peer dependency.
-- Tests are no longer part of the published package.
+- Tests and the source maps of `lib` are no longer part of the published package.
 
 ### Removed
 
+- **Breaking:** the `AjoraChatError` type, `DEFAULT_LOADING_STATE_LIGHT_THEME` and
+  `DEFAULT_LOADING_STATE_DARK_THEME`.
 - 13 dependencies that no code used, among them `ai`, `@google/genai`,
   `@modelcontextprotocol/sdk` and two packages with native code.
 - Options that never had an effect: `agentTypes`, `selectedAgentType` and
@@ -75,6 +109,21 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Fixed
 
+- A stream that ends before its run does counts as an interrupted answer. It used
+  to pass as a complete one.
+- A chat for an agent that does not exist shows an error instead of crashing the
+  app, and a renderer that throws replaces only its own part of a message.
+- The error of an answer that the chat rejoined is shown.
+- `AjoraSidebar` with a conversation shows its composer. It could be below the
+  end of the screen when the sidebar mounted closed.
+- Screen readers reach the content of `AjoraSidebar` and of every bottom sheet,
+  read the placeholder once, and skip the icon of an empty chat.
+- Both tool cards stay when an agent calls a second tool after the first result.
+- "Try again" for earlier messages loads those, in the right order.
+- Failed suggestions and refused files are reported.
+- The user's bubble is as wide as its text, and `copyButton` given to a user
+  message is shown.
+- The keyboard and the text cursor follow the theme.
 - The list keeps up with long answers, and shows their last lines when they end
   or are stopped.
 - A failed run's error message scrolls into view instead of staying behind the

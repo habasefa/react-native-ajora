@@ -4,7 +4,7 @@ import type { IconFamily, IconName } from "../../../../core";
 import { AjoraIcon } from "../../../lib/icons";
 
 export const ICON_SIZE = 22;
-export const BUTTON_SIZE = 40;
+export const BUTTON_SIZE = 36;
 
 export interface AjoraChatIconButtonProps {
   onPress?: () => void;
@@ -43,6 +43,7 @@ export const AjoraChatIconButton: React.FC<AjoraChatIconButtonProps> = ({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.iconButton,
         style,

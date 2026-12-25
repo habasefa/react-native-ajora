@@ -15,6 +15,7 @@ import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,
 } from "../../providers/AjoraChatConfigurationProvider";
+import { useReducedMotion } from "react-native-reanimated";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 
 // ============================================================================
@@ -34,28 +35,6 @@ export interface AjoraChatLoadingStateTheme {
   /** Dot size */
   dotSize?: number;
 }
-
-/**
- * Default light theme - uses consistent project colors
- * @deprecated Use useAjoraTheme() instead
- */
-export const DEFAULT_LOADING_STATE_LIGHT_THEME: AjoraChatLoadingStateTheme = {
-  backgroundColor: "transparent",
-  spinnerColor: "#3B82F6", // primary
-  textColor: "#6B7280", // textSecondary
-  dotSize: 8,
-};
-
-/**
- * Default dark theme - uses consistent project colors
- * @deprecated Use useAjoraTheme() instead
- */
-export const DEFAULT_LOADING_STATE_DARK_THEME: AjoraChatLoadingStateTheme = {
-  backgroundColor: "transparent",
-  spinnerColor: "#60A5FA", // primary dark
-  textColor: "#9CA3AF", // textSecondary
-  dotSize: 8,
-};
 
 // ============================================================================
 // Loading State Types
@@ -101,8 +80,11 @@ type LoadingStateRestProps = {
   theme?: AjoraChatLoadingStateTheme;
   /** Container style */
   style?: StyleProp<ViewStyle>;
-  /** Layout direction */
-  layout?: "horizontal" | "vertical";
+  /**
+   * `skeleton` draws the outline of a conversation instead of the dots, which
+   * suits a history that is about to appear.
+   */
+  layout?: "horizontal" | "vertical" | "skeleton";
 };
 
 export type AjoraChatLoadingStateProps = WithSlots<
@@ -115,7 +97,7 @@ export type AjoraChatLoadingStateProps = WithSlots<
 // ============================================================================
 
 function AnimatedDots({
-  color = "#6B7280",
+  color,
   size = 8,
   style,
 }: AjoraChatLoadingStateDotsProps) {
@@ -228,6 +210,51 @@ function AnimatedDots({
   );
 }
 
+/** Outline of a short conversation. */
+function Skeleton({ color }: { color: string }) {
+  const isReducedMotion = useReducedMotion();
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (isReducedMotion) return undefined;
+    const animation = Animated.loop(
+      Animated.sequence(
+        [0.45, 1].map((toValue) =>
+          Animated.timing(pulse, {
+            toValue,
+            duration: 800,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ),
+      ),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [isReducedMotion, pulse]);
+
+  const line = (width: ViewStyle["width"]) => (
+    <View style={[styles.skeletonLine, { width, backgroundColor: color }]} />
+  );
+  return (
+    <Animated.View style={[styles.skeleton, { opacity: pulse }]}>
+      {[0, 1].map((index) => (
+        <View key={index} style={styles.skeletonTurn}>
+          <View
+            style={[
+              styles.skeletonBubble,
+              { width: index ? "38%" : "56%", backgroundColor: color },
+            ]}
+          />
+          {line("94%")}
+          {line("100%")}
+          {line(index ? "46%" : "72%")}
+        </View>
+      ))}
+    </Animated.View>
+  );
+}
+
 // ============================================================================
 // Main Component
 // ============================================================================
@@ -318,6 +345,24 @@ export function AjoraChatLoadingState({
     );
   }
 
+  if (layout === "skeleton") {
+    return (
+      <View
+        style={[
+          styles.skeletonContainer,
+          { backgroundColor: theme.backgroundColor },
+          style,
+        ]}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={resolvedText}
+        {...rest}
+      >
+        <Skeleton color={globalTheme.colors.assistantBubble} />
+      </View>
+    );
+  }
+
   const containerStyle = [
     styles.container,
     layout === "horizontal" && styles.containerHorizontal,
@@ -373,9 +418,30 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 12,
   },
+  skeletonContainer: {
+    flex: 1,
+    alignSelf: "stretch",
+    paddingHorizontal: 20,
+    paddingTop: 16,
+  },
+  skeleton: {
+    gap: 32,
+  },
+  skeletonTurn: {
+    gap: 12,
+  },
+  skeletonBubble: {
+    alignSelf: "flex-end",
+    height: 44,
+    marginBottom: 12,
+    borderRadius: 16,
+  },
+  skeletonLine: {
+    height: 14,
+    borderRadius: 7,
+  },
   text: {
     fontSize: 14,
-    fontWeight: "500",
     textAlign: "center",
   },
 });

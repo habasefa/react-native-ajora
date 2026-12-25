@@ -196,6 +196,32 @@ describe("useHistory", () => {
       expect(hookResult.hasMore).toBe(false);
     });
 
+    it("retry repeats the page that failed, not the first one", async () => {
+      loadHistoryMock.mockResolvedValueOnce({
+        messages: [],
+        hasMore: true,
+        oldestMessageId: "msg-50",
+      });
+      await act(async () => {
+        render(<TestComponent threadId="thread-page" />);
+      });
+      loadHistoryMock.mockRejectedValueOnce(new Error("offline"));
+      await act(async () => {
+        await hookResult.loadMore();
+      });
+      expect(hookResult.error).not.toBeNull();
+
+      await act(async () => {
+        await hookResult.retry();
+      });
+
+      expect(loadHistoryMock).toHaveBeenCalledTimes(3);
+      expect(loadHistoryMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ beforeMessageId: "msg-50" }),
+      );
+      expect(hookResult.error).toBeNull();
+    });
+
     it("loadMore is a no-op when hasMore is false", async () => {
       loadHistoryMock.mockResolvedValueOnce({
         messages: [],

@@ -151,6 +151,9 @@ const sizeConfigs: Record<AjoraSize, SizeConfig> = {
 // Preset Themes
 // ============================================================================
 
+/** Presets that are not meant to look like Claude use the system font. */
+const SYSTEM_READING_FONT = { reading: lightTheme.typography.regular };
+
 /**
  * Pre-built theme presets for common use cases
  */
@@ -181,6 +184,7 @@ export const themePresets = {
         iconDefault: "#9AA0A6",
         iconActive: "#E8EAED",
       },
+      typography: SYSTEM_READING_FONT,
     },
     "dark",
   ),
@@ -205,33 +209,74 @@ export const themePresets = {
         iconDefault: "#8E8EA0",
         iconActive: "#ECECF1",
       },
+      typography: SYSTEM_READING_FONT,
     },
     "dark",
   ),
 
-  /** Claude-inspired theme */
-  claude: createAjoraTheme(
+  /** The default light theme, which follows Claude's look */
+  claude: lightTheme,
+
+  /** The default dark theme, which follows Claude's look */
+  claudeDark: darkTheme,
+
+  /** Black, white and cool grays: the default light theme before 0.2 */
+  neutral: createAjoraTheme({
+    colors: {
+      primary: "#18181B",
+      primaryVariant: "#27272A",
+      background: "#FFFFFF",
+      surface: "#FFFFFF",
+      text: "#09090B",
+      textSecondary: "#71717A",
+      border: "#E4E4E7",
+      error: "#B91C1C",
+      errorBackground: "#FEF2F2",
+      success: "#047857",
+      warning: "#B45309",
+      userBubble: "#3F3F46",
+      userBubbleText: "#FAFAFA",
+      assistantBubble: "#F4F4F5",
+      assistantBubbleText: "#09090B",
+      inputBackground: "#FFFFFF",
+      placeholder: "#71717A",
+      iconDefault: "#71717A",
+      iconActive: "#18181B",
+      itemSelected: "#F4F4F5",
+      itemSelectedText: "#18181B",
+    },
+    typography: SYSTEM_READING_FONT,
+  }),
+
+  /** Black, white and cool grays: the default dark theme before 0.2 */
+  neutralDark: createAjoraTheme(
     {
       colors: {
-        primary: "#DA7756",
-        primaryVariant: "#C4654A",
-        background: "#FCFAF7",
-        surface: "#F6F3EE",
-        text: "#1A1915",
-        textSecondary: "#6B6257",
-        border: "#E6E0D6",
-        userBubble: "#1A1915",
-        userBubbleText: "#FFFFFF",
-        assistantBubble: "#F6F3EE",
-        assistantBubbleText: "#1A1915",
-        inputBackground: "#FFFFFF",
-        placeholder: "#9B9385",
-        iconDefault: "#6B6257",
-        iconActive: "#1A1915",
+        primary: "#FAFAFA",
+        primaryVariant: "#F4F4F5",
+        background: "#09090B",
+        surface: "#18181B",
+        text: "#FAFAFA",
+        textSecondary: "#A1A1AA",
+        border: "#27272A",
+        error: "#F87171",
+        errorBackground: "#3B1D1F",
+        success: "#34D399",
+        warning: "#FBBF24",
+        userBubble: "#3F3F46",
+        userBubbleText: "#FAFAFA",
+        assistantBubble: "#27272A",
+        assistantBubbleText: "#FAFAFA",
+        inputBackground: "#18181B",
+        placeholder: "#A1A1AA",
+        iconDefault: "#A1A1AA",
+        iconActive: "#FAFAFA",
+        itemSelected: "#27272A",
+        itemSelectedText: "#FAFAFA",
       },
-      borderRadius: { sm: 6, md: 10, lg: 14, xl: 18 },
+      typography: SYSTEM_READING_FONT,
     },
-    "light",
+    "dark",
   ),
 };
 

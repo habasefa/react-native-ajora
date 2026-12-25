@@ -99,6 +99,7 @@ const RichText = ({
           color: theme.textColor,
           fontSize: theme.fontSize,
           lineHeight: theme.lineHeight,
+          fontFamily: theme.fontFamily,
         }}
       >
         {processedText}

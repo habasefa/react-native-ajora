@@ -1,5 +1,6 @@
 import * as React from "react";
-import { View, StyleSheet, StyleProp, ViewStyle } from "react-native";
+import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
+import { AjoraCoreErrorCode } from "../../../core";
 import { renderSlot, shallowEqual, WithSlots } from "../../lib/slots";
 import AjoraChatAssistantMessage from "./AjoraChatAssistantMessage";
 import AjoraChatUserMessage from "./AjoraChatUserMessage";
@@ -12,7 +13,13 @@ import {
 } from "@ag-ui/core";
 import { useRenderActivityMessage, useRenderCustomMessages } from "../../hooks";
 import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
-import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
+import {
+  AjoraChatDefaultLabels,
+  useAjoraChatConfiguration,
+} from "../../providers/AjoraChatConfigurationProvider";
+import { useAjora } from "../../providers/AjoraProvider";
+import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
+import { AjoraRenderBoundary } from "../AjoraRenderBoundary";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
 import type { AjoraTextRenderer } from "../../types";
 
@@ -55,6 +62,7 @@ const MemoizedAssistantMessage = React.memo(
     onRegenerate,
     slot,
     textRenderer,
+    isCutOff,
   }: {
     message: AssistantMessage;
     messages: Message[];
@@ -62,8 +70,11 @@ const MemoizedAssistantMessage = React.memo(
     onRegenerate?: (message: AssistantMessage) => void;
     slot?: AjoraChatMessageViewProps["assistantMessage"];
     textRenderer?: AjoraTextRenderer;
+    isCutOff: boolean;
   }) {
     return renderSlot(slot, AjoraChatAssistantMessage, {
+      // The error below it offers what can be done with half an answer.
+      toolbarVisible: !isCutOff,
       message,
       messages,
       isRunning,
@@ -74,6 +85,7 @@ const MemoizedAssistantMessage = React.memo(
   (prevProps, nextProps) => {
     if (prevProps.message.id !== nextProps.message.id) return false;
     if (prevProps.message.content !== nextProps.message.content) return false;
+    if (prevProps.isCutOff !== nextProps.isCutOff) return false;
 
     const prevToolCalls = prevProps.message.toolCalls;
     const nextToolCalls = nextProps.message.toolCalls;
@@ -225,7 +237,7 @@ export type AjoraChatMessageViewProps = Omit<
       /** Whether to show the thinking indicator when isRunning is true */
       showThinkingIndicator?: boolean;
       /** Error message to display at the bottom of the chat */
-      error?: string | null;
+      error?: Error | string | null;
       /** Callback to retry the agent run upon an error */
       onRetryError?: () => void;
       style?: StyleProp<ViewStyle>;
@@ -240,6 +252,44 @@ export type AjoraChatMessageViewProps = Omit<
     thinkingIndicator: React.ReactElement | null;
   }) => React.ReactElement;
 };
+
+/**
+ * One message that cannot be rendered, usually because of a tool renderer of
+ * the app that got arguments it did not expect, leaves the others usable.
+ */
+function MessageBoundary({
+  message,
+  isRunning,
+  children,
+}: {
+  message: Message;
+  isRunning: boolean;
+  children: React.ReactNode;
+}) {
+  const { ajora } = useAjora();
+  const labels = useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
+  const { colors } = useAjoraTheme();
+  return (
+    <AjoraRenderBoundary
+      // Arguments that are complete can be rendered after partial ones failed.
+      resetKey={`${message.id}:${isRunning}`}
+      onError={(error, componentStack) =>
+        void ajora.emitError({
+          error,
+          code: AjoraCoreErrorCode.RENDER_FAILED,
+          context: { messageId: message.id, componentStack },
+        })
+      }
+      fallback={() => (
+        <Text style={[styles.unavailable, { color: colors.textSecondary }]}>
+          {labels.errorMessageUnavailable}
+        </Text>
+      )}
+    >
+      {children}
+    </AjoraRenderBoundary>
+  );
+}
 
 /**
  * Stable per-message renderer suitable for both the legacy `<View>`-based
@@ -261,9 +311,12 @@ export function useRenderMessage({
   textRenderer,
   assistantTextRenderer,
   userTextRenderer,
+  isLastAnswerCutOff = false,
 }: {
   messages: Message[];
   isRunning: boolean;
+  /** Whether the last message is an answer that an error ended early. */
+  isLastAnswerCutOff?: boolean;
   assistantMessage?: AjoraChatMessageViewProps["assistantMessage"];
   userMessage?: AjoraChatMessageViewProps["userMessage"];
   onRegenerate?: (message: AssistantMessage) => void;
@@ -280,58 +333,74 @@ export function useRenderMessage({
   return React.useCallback(
     (message: Message, _index: number): React.ReactElement | null => {
       const parts: React.ReactElement[] = [];
+      const guard = (key: string, element: React.ReactElement) => (
+        <MessageBoundary key={key} message={message} isRunning={isRunning}>
+          {element}
+        </MessageBoundary>
+      );
 
       if (renderCustomMessage) {
         parts.push(
-          <MemoizedCustomMessage
-            key={`${message.id}-custom-before`}
-            message={message}
-            position="before"
-            renderCustomMessage={renderCustomMessage}
-          />,
+          guard(
+            `${message.id}-custom-before`,
+            <MemoizedCustomMessage
+              message={message}
+              position="before"
+              renderCustomMessage={renderCustomMessage}
+            />,
+          ),
         );
       }
 
       if (message.role === "assistant") {
         parts.push(
-          <MemoizedAssistantMessage
-            key={message.id}
-            message={message as AssistantMessage}
-            messages={messages}
-            isRunning={isRunning}
-            onRegenerate={handleRegenerate}
-            slot={assistantMessage}
-            textRenderer={assistantTextRenderer ?? textRenderer}
-          />,
+          guard(
+            message.id,
+            <MemoizedAssistantMessage
+              message={message as AssistantMessage}
+              messages={messages}
+              isRunning={isRunning}
+              onRegenerate={handleRegenerate}
+              slot={assistantMessage}
+              textRenderer={assistantTextRenderer ?? textRenderer}
+            isCutOff={isLastAnswerCutOff && message === messages[messages.length - 1]}
+            />,
+          ),
         );
       } else if (message.role === "user") {
         parts.push(
-          <MemoizedUserMessage
-            key={message.id}
-            message={message as UserMessage}
-            slot={userMessage}
-            onLongPress={handleLongPress}
-            textRenderer={userTextRenderer ?? textRenderer}
-          />,
+          guard(
+            message.id,
+            <MemoizedUserMessage
+              message={message as UserMessage}
+              slot={userMessage}
+              onLongPress={handleLongPress}
+              textRenderer={userTextRenderer ?? textRenderer}
+            />,
+          ),
         );
       } else if (message.role === "activity") {
         parts.push(
-          <MemoizedActivityMessage
-            key={message.id}
-            message={message as ActivityMessage}
-            renderActivityMessage={renderActivityMessage}
-          />,
+          guard(
+            message.id,
+            <MemoizedActivityMessage
+              message={message as ActivityMessage}
+              renderActivityMessage={renderActivityMessage}
+            />,
+          ),
         );
       }
 
       if (renderCustomMessage) {
         parts.push(
-          <MemoizedCustomMessage
-            key={`${message.id}-custom-after`}
-            message={message}
-            position="after"
-            renderCustomMessage={renderCustomMessage}
-          />,
+          guard(
+            `${message.id}-custom-after`,
+            <MemoizedCustomMessage
+              message={message}
+              position="after"
+              renderCustomMessage={renderCustomMessage}
+            />,
+          ),
         );
       }
 
@@ -343,6 +412,7 @@ export function useRenderMessage({
       userMessage,
       messages,
       isRunning,
+      isLastAnswerCutOff,
       handleRegenerate,
       handleLongPress,
       textRenderer,
@@ -355,6 +425,22 @@ export function useRenderMessage({
 }
 
 /**
+ * Tool calls of one message arrive as two messages with the same id when a
+ * result comes between them.
+ */
+function keepToolCalls(earlier: Message, latest: Message): Message {
+  if (earlier.role !== "assistant" || latest.role !== "assistant") {
+    return latest;
+  }
+  const latestCalls = latest.toolCalls ?? [];
+  const missing = (earlier.toolCalls ?? []).filter(
+    ({ id }) => !latestCalls.some((call) => call.id === id),
+  );
+  if (missing.length === 0) return latest;
+  return { ...latest, toolCalls: [...missing, ...latestCalls] };
+}
+
+/**
  * Deduplicate messages by id, keeping the most recent occurrence. FlashList
  * requires unique keys, and streaming sometimes emits the same message id
  * multiple times before settling. Exposed so the FlashList callsite can
@@ -363,7 +449,8 @@ export function useRenderMessage({
 export function dedupeMessagesById(messages: Message[]): Message[] {
   const seen = new Map<string, Message>();
   for (const message of messages) {
-    seen.set(message.id, message);
+    const earlier = seen.get(message.id);
+    seen.set(message.id, earlier ? keepToolCalls(earlier, message) : message);
   }
   return Array.from(seen.values());
 }
@@ -424,6 +511,7 @@ export function AjoraChatMessageView({
   const renderMessage = useRenderMessage({
     messages,
     isRunning,
+    isLastAnswerCutOff: !!error,
     assistantMessage,
     userMessage,
     onRegenerate,
@@ -439,7 +527,7 @@ export function AjoraChatMessageView({
 
   if (error) {
     const BoundErrorMessage = renderSlot(errorMessage, AjoraChatErrorMessage, {
-      message: error,
+      error,
       onRetry: onRetryError,
     });
 
@@ -472,6 +560,12 @@ export function AjoraChatMessageView({
 const styles = StyleSheet.create({
   container: {
     flexDirection: "column",
+  },
+  unavailable: {
+    paddingHorizontal: 20,
+    paddingVertical: 8,
+    fontSize: 14,
+    fontStyle: "italic",
   },
 });
 

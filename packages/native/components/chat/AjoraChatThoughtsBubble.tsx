@@ -84,9 +84,9 @@ export function AjoraChatThoughtsBubble({
   if (!thinking || !thinking.text || !thinking.text.trim()) return null;
 
   const colors = {
-    background: colorOverrides?.background ?? theme.colors.surface,
+    background: colorOverrides?.background ?? "transparent",
     border: colorOverrides?.border ?? theme.colors.border,
-    title: colorOverrides?.title ?? theme.colors.text,
+    title: colorOverrides?.title ?? theme.colors.textSecondary,
     meta: colorOverrides?.meta ?? theme.colors.textSecondary,
     text: colorOverrides?.text ?? theme.colors.textSecondary,
     icon: colorOverrides?.icon ?? theme.colors.iconDefault,
@@ -100,11 +100,7 @@ export function AjoraChatThoughtsBubble({
 
   return (
     <View
-      style={[
-        styles.container,
-        { backgroundColor: colors.background, borderColor: colors.border },
-        style,
-      ]}
+      style={[styles.container, { backgroundColor: colors.background }, style]}
     >
       <Pressable
         onPress={toggle}
@@ -113,42 +109,28 @@ export function AjoraChatThoughtsBubble({
         accessibilityLabel={`${title}${metaLine ? `, ${metaLine}` : ""}`}
         style={styles.header}
       >
-        <Ionicons
-          name="bulb-outline"
-          size={14}
-          color={colors.icon}
-          style={styles.headerIcon}
-        />
-        <View style={styles.headerText}>
-          <Text
-            style={[styles.title, { color: colors.title }]}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-          >
-            {title}
+        <Text
+          style={[styles.title, { color: colors.title }]}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {/* The duration says enough when the server gave no title. */}
+          {metaLine && !thinking.title?.trim() ? metaLine : title}
+        </Text>
+        {metaLine && thinking.title?.trim() ? (
+          <Text style={[styles.meta, { color: colors.meta }]} numberOfLines={1}>
+            {metaLine}
           </Text>
-          {metaLine ? (
-            <Text
-              style={[styles.meta, { color: colors.meta }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {metaLine}
-            </Text>
-          ) : null}
-        </View>
+        ) : null}
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
-          size={16}
+          size={14}
           color={colors.icon}
         />
       </Pressable>
       {expanded ? (
-        <View style={[styles.body, { borderTopColor: colors.border }]}>
-          <Text
-            style={[styles.text, { color: colors.text }]}
-            selectable
-          >
+        <View style={[styles.body, { borderLeftColor: colors.border }]}>
+          <Text style={[styles.text, { color: colors.text }]} selectable>
             {thinking.text}
           </Text>
         </View>
@@ -163,40 +145,31 @@ export function AjoraChatThoughtsBubble({
 
 const styles = StyleSheet.create({
   container: {
-    marginHorizontal: 0,
-    marginBottom: 8,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
+    marginBottom: 4,
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  headerIcon: {
-    marginRight: 8,
-  },
-  headerText: {
-    flex: 1,
+    alignSelf: "flex-start",
+    maxWidth: "100%",
+    minHeight: 44,
+    gap: 6,
   },
   title: {
-    fontSize: 13,
-    fontWeight: "600",
+    flexShrink: 1,
+    fontSize: 14,
   },
   meta: {
-    fontSize: 11,
-    marginTop: 2,
+    fontSize: 14,
   },
   body: {
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginBottom: 12,
+    paddingLeft: 14,
+    borderLeftWidth: 1,
   },
   text: {
-    fontSize: 13,
-    lineHeight: 19,
+    fontSize: 14,
+    lineHeight: 21,
   },
 });
 

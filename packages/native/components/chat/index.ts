@@ -148,6 +148,14 @@ export {
   type AjoraChatLoadingStateTheme,
   type AjoraChatLoadingStateDotsProps,
   type AjoraChatLoadingStateTextProps,
-  DEFAULT_LOADING_STATE_LIGHT_THEME,
-  DEFAULT_LOADING_STATE_DARK_THEME,
 } from "./AjoraChatLoadingState";
+
+export {
+  default as AjoraChatErrorMessage,
+  type AjoraChatErrorMessageProps,
+} from "./AjoraChatErrorMessage";
+
+export type {
+  AjoraErrorDescription,
+  DescribeError,
+} from "../../lib/describe-error";

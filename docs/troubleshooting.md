@@ -159,8 +159,8 @@ Check these in order:
 4. Authentication is still valid.
 5. The runtime implements the run and streaming events expected by AG-UI.
 
-Use `onSendError` to report the actual failure while preserving the built-in
-retry UI.
+The chat shows users a general text. Log the `AjoraError` from `onError` on the
+provider to see the cause; [Error handling](error-handling.md) explains its fields.
 
 ## History never loads
 
@@ -229,6 +229,8 @@ remote URL. A local `file://` URL will not be usable by the runtime.
 - Rebuild after changing native packages.
 - Test on both Android and iOS; keyboard event timing differs.
 - Avoid fixed heights that do not leave room for the keyboard.
+- The chat moves above the keyboard by itself. Do not wrap it in a
+  `KeyboardAvoidingView`, which would move it twice.
 
 ## Still blocked?
 

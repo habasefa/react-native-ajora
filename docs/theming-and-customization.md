@@ -11,7 +11,7 @@ import {
   AjoraProvider,
   AjoraThemeProvider,
   themePresets,
-} from "react-native-ajora";
+} from "@ajora/react-native";
 
 <AjoraProvider runtimeUrl={runtimeUrl}>
   <AjoraThemeProvider theme={themePresets.claude}>
@@ -20,7 +20,10 @@ import {
 </AjoraProvider>;
 ```
 
-Available presets are `light`, `dark`, `gemini`, `chatgpt`, and `claude`.
+Available presets are `light`, `dark`, `gemini`, `chatgpt`, `claude`,
+`claudeDark`, `neutral`, and `neutralDark`. The default theme has warm colors, one
+clay accent, and a serif font for answers. `neutral` and `neutralDark` are the
+black and white defaults of versions before 0.2.
 
 Use `darkMode` with a partial theme to start from Ajora's default dark colors:
 
@@ -38,7 +41,7 @@ Use `darkMode` with a partial theme to start from Ajora's default dark colors:
 `createAjoraTheme` deep-merges overrides into a light or dark base:
 
 ```tsx
-import { createAjoraTheme } from "react-native-ajora";
+import { createAjoraTheme } from "@ajora/react-native";
 
 export const brandTheme = createAjoraTheme(
   {
@@ -72,15 +75,21 @@ them. A missing family can cause text to disappear or fall back unexpectedly.
 | Token group    | Controls                                                                |
 | -------------- | ----------------------------------------------------------------------- |
 | `colors`       | Backgrounds, surfaces, text, borders, status, bubbles, input, and icons |
-| `typography`   | Regular, medium, and bold font families; sizes; line heights            |
+| `typography`   | Font families, `reading` for answers and titles; sizes; line heights    |
 | `spacing`      | Shared `xs` through `xxl` spacing scale                                 |
 | `borderRadius` | Shared `none` through `full` radii                                      |
 | `shadows`      | `none`, `sm`, `md`, and `lg` shadow presets                             |
 
+Text on `primary` uses `onPrimary`. When you set only `primary`, Ajora picks black
+or white, whichever is readable. Errors use `error` on `errorBackground`.
+
+To use the system font for answers, set `typography.reading` to the same family as
+`typography.regular`.
+
 Read tokens in custom components instead of hard-coding defaults:
 
 ```tsx
-import { useAjoraColors, useAjoraSpacing } from "react-native-ajora";
+import { useAjoraColors, useAjoraSpacing } from "@ajora/react-native";
 
 function CustomBanner() {
   const colors = useAjoraColors();
@@ -107,7 +116,7 @@ function CustomBanner() {
 `createPresetTheme` combines a visual variant and size:
 
 ```tsx
-import { AjoraThemeProvider, createPresetTheme } from "react-native-ajora";
+import { AjoraThemeProvider, createPresetTheme } from "@ajora/react-native";
 
 <AjoraThemeProvider theme={createPresetTheme("compact", "sm", "dark")}>
   {children}
@@ -120,14 +129,17 @@ and `system`; resolve `system` in your app before choosing a base theme.
 
 ## Direct style overrides
 
-For local exceptions, use chat style props:
+For local exceptions, pass a `style` to the slot of that part:
 
 ```tsx
 <AjoraChat
-  containerStyle={{ backgroundColor: colors.background }}
-  inputContainerStyle={{ paddingHorizontal: 16 }}
-  userBubbleStyle={{ borderRadius: 18 }}
-  assistantBubbleStyle={{ borderRadius: 18 }}
+  style={{ backgroundColor: "#F7F7F5" }}
+  scrollView={{ contentContainerStyle: { paddingHorizontal: 8 } }}
+  inputProps={{ style: { paddingHorizontal: 8 } }}
+  messageView={{
+    userMessage: { messageRenderer: { style: { borderRadius: 16 } } },
+    assistantMessage: { markdownRenderer: { style: { paddingHorizontal: 8 } } },
+  }}
 />
 ```
 
@@ -143,7 +155,7 @@ import {
   AjoraChat,
   AjoraChatInput,
   type AjoraChatInputProps,
-} from "react-native-ajora";
+} from "@ajora/react-native";
 
 function Composer(props: AjoraChatInputProps) {
   return <AjoraChatInput {...props} autoFocus />;
@@ -233,7 +245,8 @@ cancellation, retry state, and sends the resulting remote URL in the message.
 
 The uploader contract is:
 
-1. Resolve `{ url, key? }` after the file is available to the runtime.
+1. Resolve `{ url, key? }` after the file is available to the runtime. Add
+   `mimeType` and `displayName` if the upload converted the file.
 2. Call `onProgress` with values from `0` to `100`.
 3. Observe `signal` and reject with an `AbortError` when canceled.
 4. Reject with a normal `Error` for retryable failures. The attachment then

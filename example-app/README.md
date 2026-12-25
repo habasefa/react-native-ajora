@@ -1,15 +1,15 @@
 # Example App
 
-The smallest Expo app that uses `react-native-ajora`: it connects to an agent
+The smallest Expo app that uses `@ajora/react-native`: it connects to an agent
 runtime and shows the default chat.
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 22+
 - Xcode or Android Studio. The app has native modules that Expo Go does not
   include, so it runs as a development build.
-- A CopilotKit-compatible runtime with an agent named `default`, using the
-  single-endpoint transport
+- A running server with an agent named `default`, such as the one in the
+  [`@ajora/server` guide](../packages/server/README.md)
 
 ## Setup
 
@@ -21,10 +21,10 @@ npm install
 ```
 
 2. (Optional) Configure the runtime URL in `.env`. The default is
-   `http://localhost:3000/api/copilotkit`:
+   `http://localhost:3000/api/ajora`:
 
 ```
-EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/copilotkit
+EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/ajora
 ```
 
 On a physical device, use your machine's LAN IP. The Android emulator reaches
@@ -42,7 +42,7 @@ npm run android
 
 ## Working on the library
 
-`npm install` copies the library from the repository root, as it would be
+`npm install` copies the library from `packages/react-native`, as it would be
 published (see `.npmrc`). After changing the library, copy it again and restart
 Metro with an empty cache:
 

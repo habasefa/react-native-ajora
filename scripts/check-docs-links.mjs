@@ -9,7 +9,6 @@ const repositoryRoot = path.resolve(
 
 const markdownFiles = [
   "README.md",
-  "CHANGELOG.md",
   "CONTRIBUTING.md",
   "CODE_OF_CONDUCT.md",
   "SECURITY.md",
@@ -18,6 +17,10 @@ const markdownFiles = [
     .readdirSync(path.join(repositoryRoot, "docs"))
     .filter((file) => file.endsWith(".md"))
     .map((file) => `docs/${file}`),
+  ...["react-native", "server", "postgres"].flatMap((name) => [
+    `packages/${name}/README.md`,
+    `packages/${name}/CHANGELOG.md`,
+  ]),
 ];
 
 const isExternalLink = (target) =>

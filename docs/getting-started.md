@@ -2,14 +2,15 @@
 
 This guide takes an empty React Native or Expo application to a working Ajora
 chat screen. Ajora renders the mobile interface; your application must also
-provide an agent runtime URL.
+provide the URL of the server that runs your agents.
 
 ## Prerequisites
 
 - Node.js 18 or newer.
 - An Expo SDK 54 project or a bare React Native 0.81+ project.
-- A CopilotKit-compatible runtime or another service implementing the
-  AG-UI protocol used by Ajora.
+- A server that runs your agent: [`@ajora/server`](../packages/server/README.md),
+  a CopilotKit-compatible runtime, or another service implementing the AG-UI
+  protocol used by Ajora.
 - A device or simulator that can reach that runtime.
 
 The repository is tested against Expo SDK 54, React Native 0.81, and React 19.
@@ -21,7 +22,7 @@ as untested.
 Install the package:
 
 ```bash
-npm install react-native-ajora
+npm install @ajora/react-native
 ```
 
 Expo projects should use `expo install` so native packages match the project's
@@ -29,36 +30,17 @@ SDK:
 
 ```bash
 npx expo install \
-  expo react-dom react-native-reanimated react-native-worklets \
-  react-native-keyboard-controller react-native-svg \
+  expo react-native-reanimated react-native-worklets \
+  react-native-keyboard-controller \
   react-native-gesture-handler react-native-safe-area-context \
-  @gorhom/bottom-sheet @shopify/flash-list moti \
-  expo-clipboard expo-document-picker expo-file-system expo-image-picker \
-  expo-linear-gradient expo-linking @expo/react-native-action-sheet
+  @gorhom/bottom-sheet @shopify/flash-list \
+  expo-clipboard expo-document-picker expo-file-system expo-image-picker
 ```
 
-`react-dom` is not used on the device. It is a peer dependency of a library
-that Moti uses, and installing the version that matches your React stops npm
-from adding a second copy of React, which would fail with "Invalid hook call".
-
-Install the icon families imported by the bundled UI:
+Install the icon family that the components use:
 
 ```bash
-npm install \
-  @react-native-vector-icons/ant-design \
-  @react-native-vector-icons/entypo \
-  @react-native-vector-icons/evil-icons \
-  @react-native-vector-icons/feather \
-  @react-native-vector-icons/fontawesome \
-  @react-native-vector-icons/fontawesome5 \
-  @react-native-vector-icons/fontawesome6 \
-  @react-native-vector-icons/foundation \
-  @react-native-vector-icons/ionicons \
-  @react-native-vector-icons/material-design-icons \
-  @react-native-vector-icons/material-icons \
-  @react-native-vector-icons/octicons \
-  @react-native-vector-icons/simple-line-icons \
-  @react-native-vector-icons/zocial
+npm install @react-native-vector-icons/ionicons
 ```
 
 Do not mix React Native versions inside one app. Run `npx expo install
@@ -87,22 +69,7 @@ The scoped vector-icon packages use Expo config plugins. Your `app.json` or
 ```json
 {
   "expo": {
-    "plugins": [
-      "@react-native-vector-icons/ant-design",
-      "@react-native-vector-icons/entypo",
-      "@react-native-vector-icons/evil-icons",
-      "@react-native-vector-icons/feather",
-      "@react-native-vector-icons/fontawesome",
-      "@react-native-vector-icons/fontawesome5",
-      "@react-native-vector-icons/fontawesome6",
-      "@react-native-vector-icons/foundation",
-      "@react-native-vector-icons/ionicons",
-      "@react-native-vector-icons/material-design-icons",
-      "@react-native-vector-icons/material-icons",
-      "@react-native-vector-icons/octicons",
-      "@react-native-vector-icons/simple-line-icons",
-      "@react-native-vector-icons/zocial"
-    ]
+    "plugins": ["@react-native-vector-icons/ionicons"]
   }
 }
 ```
@@ -147,7 +114,7 @@ Three layers are important:
 ```tsx
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { AjoraProvider, AjoraThemeProvider } from "react-native-ajora";
+import { AjoraProvider, AjoraThemeProvider } from "@ajora/react-native";
 
 export default function Root() {
   const runtimeUrl = process.env.EXPO_PUBLIC_RUNTIME_URL;
@@ -159,7 +126,7 @@ export default function Root() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <AjoraProvider runtimeUrl={runtimeUrl} useSingleEndpoint>
+        <AjoraProvider runtimeUrl={runtimeUrl}>
           <AjoraThemeProvider>
             <SafeAreaView style={{ flex: 1 }}>{/* screens */}</SafeAreaView>
           </AjoraThemeProvider>
@@ -184,7 +151,7 @@ configuration before constructing the provider.
 The compact start uses the default chat view:
 
 ```tsx
-import { AjoraChat } from "react-native-ajora";
+import { AjoraChat } from "@ajora/react-native";
 
 export function AssistantScreen() {
   return <AjoraChat agentId="default" />;
@@ -209,7 +176,7 @@ then `agentId="default"` will fail even though the UI can render.
 For Expo, expose a development URL with an `EXPO_PUBLIC_` variable:
 
 ```bash
-EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/copilotkit
+EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/ajora
 ```
 
 Use HTTPS in production. Configure authentication through `headers` and avoid
@@ -218,7 +185,6 @@ shipping secrets in public client environment variables:
 ```tsx
 <AjoraProvider
   runtimeUrl={runtimeUrl}
-  useSingleEndpoint
   headers={{
     Authorization: `Bearer ${accessToken}`,
   }}

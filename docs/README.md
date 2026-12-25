@@ -1,6 +1,7 @@
-# React Native Ajora documentation
+# Ajora documentation
 
-Ajora is a mobile chat surface for agents exposed by a CopilotKit-compatible
+Ajora is a mobile chat surface for agents exposed by
+[`@ajora/server`](../packages/server/README.md) or another CopilotKit-compatible
 runtime. Start with the quick start, then use the task guides as you customize
 the UI and behavior.
 
@@ -19,12 +20,15 @@ the UI and behavior.
 | [Getting started](getting-started.md)                     | Install peer dependencies and configure native projects              |
 | [Core concepts](core-concepts.md)                         | Understand providers, transports, agents, threads, and models        |
 | [Chat UI](chat-ui.md)                                     | Choose chat, popup, or sidebar; customize slots and callbacks        |
+| [Error handling](error-handling.md)                       | Report errors, change what users see, or send errors from a server   |
 | [Hooks and tools](hooks-and-tools.md)                     | Attach context, define tools, render tool calls, or request approval |
 | [Theming and customization](theming-and-customization.md) | Set themes, override styles, and enable attachment uploads           |
 | [API reference](api-reference.md)                         | Look up public props, hook arguments, and return values              |
 | [Troubleshooting](troubleshooting.md)                     | Diagnose setup, network, native build, or runtime errors             |
 
-Release notes are maintained in [CHANGELOG.md](../CHANGELOG.md).
+Release notes are kept with each package: [`@ajora/react-native`](../packages/react-native/CHANGELOG.md),
+[`@ajora/server`](../packages/server/CHANGELOG.md) and
+[`@ajora/postgres`](../packages/postgres/CHANGELOG.md).
 
 ## Working from source
 

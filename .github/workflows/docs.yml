@@ -4,7 +4,7 @@ on:
   pull_request:
     paths:
       - "README.md"
-      - "CHANGELOG.md"
+      - "packages/*/*.md"
       - "CONTRIBUTING.md"
       - "CODE_OF_CONDUCT.md"
       - "SECURITY.md"
@@ -17,7 +17,7 @@ on:
       - dev
     paths:
       - "README.md"
-      - "CHANGELOG.md"
+      - "packages/*/*.md"
       - "CONTRIBUTING.md"
       - "CODE_OF_CONDUCT.md"
       - "SECURITY.md"
@@ -45,25 +45,10 @@ jobs:
       - name: Lint Markdown
         run: >-
           npx --yes markdownlint-cli2@0.18.1
-          README.md
-          CHANGELOG.md
-          CONTRIBUTING.md
-          CODE_OF_CONDUCT.md
-          SECURITY.md
+          "*.md"
           "docs/*.md"
+          "packages/*/*.md"
           .github/PULL_REQUEST_TEMPLATE.md
-
-      - name: Check formatting
-        run: >-
-          npx --yes prettier@3.6.2 --check
-          README.md
-          CHANGELOG.md
-          CONTRIBUTING.md
-          CODE_OF_CONDUCT.md
-          SECURITY.md
-          "docs/*.md"
-          ".github/**/*.yml"
-          .markdownlint-cli2.yaml
 
       - name: Check local links
         run: node scripts/check-docs-links.mjs

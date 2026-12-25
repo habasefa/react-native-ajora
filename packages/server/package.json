@@ -1,0 +1,89 @@
+{
+  "name": "@ajora/server",
+  "version": "0.1.1",
+  "description": "The server for @ajora/react-native: runs AG-UI agents, streams their answers and guards every chat.",
+  "keywords": [
+    "ag-ui",
+    "ai",
+    "ai-agent",
+    "chat",
+    "llm",
+    "react-native",
+    "mastra"
+  ],
+  "license": "MIT",
+  "author": "Habtamu Asefa",
+  "homepage": "https://github.com/habasefa/ajora/tree/master/packages/server#readme",
+  "bugs": {
+    "url": "https://github.com/habasefa/ajora/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/habasefa/ajora.git",
+    "directory": "packages/server"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./mastra": {
+      "types": "./dist/mastra/index.d.ts",
+      "default": "./dist/mastra/index.js"
+    },
+    "./runner": {
+      "types": "./dist/runner.d.ts",
+      "default": "./dist/runner.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "typesVersions": {
+    "*": {
+      "mastra": [
+        "./dist/mastra/index.d.ts"
+      ],
+      "runner": [
+        "./dist/runner.d.ts"
+      ]
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node ../../scripts/clean.mjs dist && tsc -p tsconfig.build.json",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "image-size": "2.1.0",
+    "js-tiktoken": "1.0.21",
+    "jsonwebtoken": "9.0.3"
+  },
+  "peerDependencies": {
+    "@ag-ui/client": "^1.0.0",
+    "@ag-ui/core": "^1.0.0",
+    "@mastra/core": "^1.4.0",
+    "rxjs": "7.8.1",
+    "zod": "^3.25.18 || ^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@mastra/core": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@ag-ui/client": "1.0.8",
+    "@ag-ui/core": "1.0.8",
+    "@mastra/core": "1.4.0",
+    "rxjs": "7.8.1",
+    "zod": "3.25.76"
+  }
+}

@@ -7,7 +7,8 @@ TODO.md
 .vscode
 Exponent-*.app
 *.log
-/lib/
+/packages/*/lib/
+/packages/*/dist/
 coverage/
 web-build/
 .eslintcache

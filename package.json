@@ -1,141 +1,50 @@
 {
-  "name": "react-native-ajora",
-  "version": "0.1.11",
-  "description": "Customizable AI agent chat UI for React Native and Expo, built on AG-UI and CopilotKit-compatible runtimes.",
-  "keywords": [
-    "android",
-    "ag-ui",
-    "ai",
-    "ai-agent",
-    "chat-ui",
-    "conversational-ai",
-    "copilotkit",
-    "expo",
-    "ios",
-    "llm",
-    "mobile",
-    "react-native",
-    "react",
-    "react-component",
-    "typescript"
-  ],
-  "homepage": "https://github.com/habasefa/react-native-ajora#readme",
-  "bugs": {
-    "url": "https://github.com/habasefa/react-native-ajora/issues"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/habasefa/react-native-ajora.git"
-  },
+  "name": "ajora-monorepo",
+  "private": true,
   "license": "MIT",
-  "author": "Habtamu Asefa",
-  "type": "module",
-  "main": "lib/native/index.js",
-  "module": "lib/native/index.js",
-  "react-native": "packages/native/index.ts",
-  "exports": {
-    ".": {
-      "types": "./lib/native/index.d.ts",
-      "react-native": "./packages/native/index.ts",
-      "default": "./lib/native/index.js"
-    }
+  "packageManager": "npm@10.9.2",
+  "engines": {
+    "node": ">=22"
   },
-  "types": "lib/native/index.d.ts",
-  "files": [
-    "lib",
-    "packages",
-    "!**/__tests__"
+  "workspaces": [
+    "packages/server",
+    "packages/postgres",
+    "packages/react-native"
   ],
   "scripts": {
-    "build": "node -e \"fs.rmSync('lib', { recursive: true, force: true })\" && tsc --project tsconfig.build.json",
+    "build": "npm run build --workspaces",
+    "typecheck": "tsc --noEmit && npm run typecheck -w @ajora/react-native",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "prepublishOnly": "npm run build",
-    "start": "cd example-app && npm start",
+    "format": "prettier --check .",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
-    "check:package": "node scripts/check-package.mjs"
-  },
-  "dependencies": {
-    "@ag-ui/client": "^0.0.42",
-    "@ag-ui/core": "^0.0.42",
-    "partial-json": "^0.1.7",
-    "react-native-controlled-mentions": "^3.1.0",
-    "react-native-lightbox-v2": "^0.9.2",
-    "rxjs": "7.8.1",
-    "ts-deepmerge": "^7.0.3",
-    "uuid": "^11.1.0",
-    "zod": "^3.25.75",
-    "zod-to-json-schema": "^3.24.6"
+    "check:packages": "node scripts/check-packages.mjs && npm run check:package -w @ajora/react-native",
+    "check:docs": "node scripts/check-docs-links.mjs"
   },
   "devDependencies": {
+    "@ag-ui/client": "1.0.8",
+    "@ag-ui/core": "1.0.8",
+    "@electric-sql/pglite": "0.6.4",
     "@eslint/js": "^8.57.1",
-    "@gorhom/bottom-sheet": "^5.2.8",
-    "@react-native-vector-icons/ionicons": "^13.1.2",
-    "@shopify/flash-list": "2.0.2",
-    "@testing-library/react": "^16.3.2",
-    "@types/react": "^19.1.4",
-    "@types/react-dom": "^19.1.4",
+    "@mastra/core": "1.4.0",
+    "@types/express": "5.0.6",
+    "@types/jsonwebtoken": "9.0.10",
+    "@types/node": "22.19.11",
+    "@types/pg": "8.16.0",
     "@typescript-eslint/eslint-plugin": "^8.28.0",
     "@typescript-eslint/parser": "^8.28.0",
-    "@vitest/coverage-v8": "^4.1.4",
+    "@vitest/coverage-v8": "5.1.2",
+    "ag-ui-client-0": "npm:@ag-ui/client@0.0.42",
     "eslint": "^8.57.0",
     "eslint-plugin-react-hooks": "^4.6.2",
-    "expo": "~54.0.31",
-    "expo-clipboard": "^8.0.7",
-    "expo-document-picker": "^14.0.7",
-    "expo-file-system": "^19.0.21",
-    "expo-image-picker": "^17.0.8",
-    "jsdom": "^29.0.2",
-    "react": "^19.1.4",
-    "react-dom": "^19.1.4",
-    "react-native": "^0.81.0",
-    "react-native-enriched-markdown": "*",
-    "react-native-gesture-handler": "~2.28.0",
-    "react-native-keyboard-controller": "^1.16.8",
-    "react-native-reanimated": "^3.17.1",
-    "react-native-safe-area-context": "~5.6.0",
-    "react-test-renderer": "^19.1.4",
-    "typescript": "^5.8.2",
-    "vitest": "^4.1.4"
-  },
-  "peerDependencies": {
-    "@gorhom/bottom-sheet": ">=4.0.0",
-    "@react-native-vector-icons/ionicons": "^13.1.2",
-    "@shopify/flash-list": ">=2.0.0",
-    "expo": "*",
-    "expo-clipboard": "*",
-    "expo-document-picker": "*",
-    "expo-file-system": "*",
-    "expo-haptics": "*",
-    "expo-image-picker": "*",
-    "react": ">=18.0.0",
-    "react-native": ">=0.81.0",
-    "react-native-enriched-markdown": ">=0.1.0",
-    "react-native-gesture-handler": ">=2.16.1",
-    "react-native-keyboard-controller": ">=1.0.0",
-    "react-native-reanimated": ">=3.0.0",
-    "react-native-safe-area-context": ">=4.0.0",
-    "react-native-streamdown": ">=0.1.0"
-  },
-  "peerDependenciesMeta": {
-    "expo-haptics": {
-      "optional": true
-    },
-    "react-native-enriched-markdown": {
-      "optional": true
-    },
-    "react-native-streamdown": {
-      "optional": true
-    }
-  },
-  "packageManager": "npm@10.0.0",
-  "engines": {
-    "node": ">=18"
-  },
-  "publishConfig": {
-    "access": "public"
+    "express": "4.22.1",
+    "mastra-core-latest": "npm:@mastra/core@1.91.0",
+    "prettier": "3.8.1",
+    "rxjs": "7.8.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "zod": "3.25.76"
   }
 }

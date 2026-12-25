@@ -1,44 +1,12 @@
 {
+  "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "declaration": true,
-    "outDir": "./lib",
-    "strict": true,
-    "jsx": "react-native",
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "allowSyntheticDefaultImports": true,
-    "noImplicitAny": true,
-    "experimentalDecorators": true,
-    "preserveConstEnums": true,
-    "sourceMap": true,
-    "allowJs": true,
-    "checkJs": true,
-    "strictNullChecks": true,
-    "skipDefaultLibCheck": true,
-    "skipLibCheck": true,
-    "noUnusedLocals": false,
-    "noUnusedParameters": false,
-    "noImplicitReturns": true,
-    "noImplicitThis": true,
-    "importHelpers": false,
-    "alwaysStrict": true,
-    "forceConsistentCasingInFileNames": true,
-    "strictFunctionTypes": true,
-    "resolveJsonModule": true,
-    "noFallthroughCasesInSwitch": true,
-    "strictPropertyInitialization": false,
-    "lib": ["ES2020"],
-    "typeRoots": ["./node_modules/@types", "./@types"],
+    "noEmit": true,
     "paths": {
-      "@ajora-ai/core": ["./packages/core/index.ts"],
-      "@ajora-ai/shared": ["./packages/shared/index.ts"],
-      "@ajora-ai/native": ["./packages/native/index.ts"]
+      "@ajora/server": ["./packages/server/src/index.ts"],
+      "@ajora/server/*": ["./packages/server/src/*"],
+      "@ajora/postgres": ["./packages/postgres/src/index.ts"]
     }
   },
-  "include": [
-    "packages",
-    "./types.d.ts"
-  ],
-  "exclude": ["node_modules", "lib"]
+  "include": ["packages/server/src", "packages/postgres/src", "tests"]
 }

@@ -1,0 +1,12 @@
+node_modules/
+lib/
+dist/
+coverage/
+package-lock.json
+media/
+
+# Not formatted with Prettier yet.
+packages/react-native/**
+!packages/react-native/*.md
+example-app/
+eslint.config.mjs

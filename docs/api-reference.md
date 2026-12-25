@@ -3,7 +3,7 @@
 This reference describes the public entry point:
 
 ```tsx
-import { AjoraChat, useAgent } from "react-native-ajora";
+import { AjoraChat, useAgent } from "@ajora/react-native";
 ```
 
 Ajora is pre-1.0. TypeScript definitions in the installed package are the

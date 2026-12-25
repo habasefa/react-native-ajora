@@ -10,15 +10,9 @@ import {
 import { AjoraError, randomUUID, logger } from "../../shared";
 import { toRunError } from "../utils/run-error";
 import { zodToJsonSchema } from "zod-to-json-schema";
-import {
-  AjoraCoreErrorCode,
-  type AjoraCoreFriendsAccess,
-} from "./core-types";
+import { AjoraCoreErrorCode, type AjoraCoreFriendsAccess } from "./core-types";
 import { FrontendTool } from "../types";
-import {
-  ProxiedAjoraRuntimeAgent,
-  type FetchHistoryResponse,
-} from "../agent";
+import { ProxiedAjoraRuntimeAgent, type FetchHistoryResponse } from "../agent";
 
 export interface AjoraCoreRunAgentParams {
   agent: AbstractAgent;
@@ -275,11 +269,17 @@ export class RunHandler {
         // already has (e.g., from a connect() that finished first or a
         // user-typed message). Server messages come first (they're older),
         // then any local-only messages that aren't in the server response.
+        // On a reload, pages that were loaded earlier are older still.
         if (response.messages.length > 0) {
           const existing = agent.messages ?? [];
           const serverIds = new Set(response.messages.map((m) => m.id));
-          const localOnly = existing.filter((m) => !serverIds.has(m.id));
-          agent.setMessages([...response.messages, ...localOnly]);
+          const firstShared = existing.findIndex((m) => serverIds.has(m.id));
+          const isLocal = (m: Message) => !serverIds.has(m.id);
+          agent.setMessages([
+            ...existing.slice(0, Math.max(0, firstShared)),
+            ...response.messages,
+            ...existing.slice(Math.max(0, firstShared)).filter(isLocal),
+          ]);
         }
       } else if (response.messages.length > 0) {
         // Load earlier: prepend, deduping by id.

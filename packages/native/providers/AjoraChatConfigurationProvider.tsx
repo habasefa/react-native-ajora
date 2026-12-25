@@ -7,6 +7,7 @@ import React, {
 } from "react";
 import { DEFAULT_AGENT_ID, randomUUID } from "../../shared";
 import { DEFAULT_MODEL_ID } from "../../shared/constants";
+import type { DescribeError } from "../lib/describe-error";
 
 // Default labels
 export const AjoraChatDefaultLabels = {
@@ -27,6 +28,11 @@ export const AjoraChatDefaultLabels = {
   assistantMessageToolbarThumbsDownLabel: "Bad response",
   assistantMessageToolbarReadAloudLabel: "Read aloud",
   assistantMessageToolbarRegenerateLabel: "Regenerate",
+  toolCallRunningLabel: "Running",
+  toolCallCompleteLabel: "Done",
+  toolCallFailedLabel: "Failed",
+  toolCallArgumentsLabel: "Arguments",
+  toolCallResultLabel: "Result",
   assistantMessageThoughtsLabel: "Thoughts",
   assistantMessageThoughtsDurationLabel: "Thought for",
   userMessageToolbarCopyMessageLabel: "Copy",
@@ -50,12 +56,48 @@ export const AjoraChatDefaultLabels = {
   threadDrawerDeleteCancelButton: "Cancel",
   // Chat empty state labels
   chatEmptyStateTitle: "How can I help you today?",
-  chatEmptyStateSubtitle: "Ask me anything or choose a suggestion below",
+  chatEmptyStateSubtitle: "Ask me anything",
   // Chat loading state labels
   chatLoadingConnecting: "Connecting...",
   chatLoadingMessages: "Loading messages...",
   chatLoadingThinking: "Thinking...",
   chatLoadingReconnecting: "Reconnecting...",
+  chatLoadEarlierLabel: "Load earlier messages",
+  // Error labels, by the `kind` of an AjoraError
+  errorNetwork: "Can't reach the server. Check your connection and try again.",
+  errorTimeout: "This is taking longer than it should. Try again.",
+  errorInterrupted:
+    "The connection was lost, so this answer may be incomplete.",
+  errorUnauthorized: "Your session has expired. Sign in again to continue.",
+  errorForbidden: "You don't have access to this.",
+  errorNotFound: "This isn't available anymore.",
+  errorRateLimit: "Too many requests right now. Try again in a moment.",
+  errorTooLarge:
+    "This is too long to process. Shorten your message or start a new chat.",
+  errorInvalidRequest:
+    "This couldn't be processed. Try changing your message.",
+  errorOverloaded: "The assistant is very busy right now. Try again soon.",
+  errorConfiguration: "The chat isn't available right now.",
+  /** Every other kind */
+  errorGeneric: "Something went wrong. Try again.",
+  // Error labels, by place
+  errorTitle: "Something went wrong",
+  errorHistoryTitle: "Couldn't load this chat",
+  errorNotSent: "Your message wasn't sent.",
+  errorMessageUnavailable: "This message couldn't be displayed.",
+  errorRetry: "Try again",
+  /** `{time}` becomes e.g. "45s" or "12 min". */
+  errorRetryIn: "Try again in {time}",
+  /** Only in development builds */
+  errorDetails: "Details",
+  /** `{count}` becomes the limit. */
+  attachmentTooManyError: "You can attach up to {count} files.",
+  /** `{name}` becomes the file's name, `{size}` the limit, e.g. "10 MB". */
+  attachmentTooLargeError: "{name} is larger than {size}.",
+  /** `{name}` becomes the file's name. */
+  attachmentTypeError: "{name} isn't a supported file type.",
+  attachmentSelectionError: "Couldn't add the file. Try again.",
+  errorDismiss: "Dismiss",
 };
 
 export type AjoraChatLabels = typeof AjoraChatDefaultLabels;
@@ -72,6 +114,9 @@ export interface AjoraChatConfigurationValue {
 
   /** See `textSelectable` on `AjoraChat`. */
   textSelectable?: boolean;
+
+  /** See `describeError` on `AjoraChat`. */
+  describeError?: DescribeError;
 }
 
 // Create the configuration context
@@ -89,6 +134,11 @@ export interface AjoraChatConfigurationProviderProps {
 
   isModalDefaultOpen?: boolean;
   textSelectable?: boolean;
+  /**
+   * What to show for an error, e.g. a "Sign in" button for an expired session.
+   * Return `undefined` to keep the default.
+   */
+  describeError?: DescribeError;
 }
 
 // Provider component
@@ -102,9 +152,12 @@ export const AjoraChatConfigurationProvider: React.FC<
   modelId,
   isModalDefaultOpen,
   textSelectable,
+  describeError,
 }) => {
   const parentConfig = useContext(AjoraChatConfiguration);
   const resolvedTextSelectable = textSelectable ?? parentConfig?.textSelectable;
+
+  const resolvedDescribeError = describeError ?? parentConfig?.describeError;
 
   const mergedLabels: AjoraChatLabels = useMemo(
     () => ({
@@ -146,6 +199,7 @@ export const AjoraChatConfigurationProvider: React.FC<
       isModalOpen: resolvedIsModalOpen,
       setModalOpen: resolvedSetModalOpen,
       textSelectable: resolvedTextSelectable,
+      describeError: resolvedDescribeError,
     }),
     [
       mergedLabels,
@@ -155,6 +209,7 @@ export const AjoraChatConfigurationProvider: React.FC<
       resolvedIsModalOpen,
       resolvedSetModalOpen,
       resolvedTextSelectable,
+      resolvedDescribeError,
     ],
   );
 

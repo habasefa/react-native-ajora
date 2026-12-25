@@ -217,9 +217,7 @@ export async function readResponseError(
 }
 
 /** Milliseconds to wait according to `retry-after-ms` or `Retry-After`. */
-function parseRetryAfter(
-  headers?: Pick<Headers, "get">,
-): number | undefined {
+function parseRetryAfter(headers?: Pick<Headers, "get">): number | undefined {
   const ms = headers?.get("retry-after-ms");
   if (ms && Number(ms) >= 0) return Number(ms);
 

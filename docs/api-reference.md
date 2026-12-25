@@ -33,6 +33,7 @@ Root provider for runtime connection and shared agent state.
 | `maxFollowUpRuns`         | `number`                              | `25`             | Automatic runs in a row with frontend tool results        |
 | `preferences`             | `Partial<AjoraRuntimePreferences>`    | package defaults | Client preferences such as haptics                        |
 | `iconFamilies`            | `AjoraIconFamilies`                   | Ionicons         | Icon components that suggestions use by name              |
+| `onError`                 | `(event: AjoraErrorEvent) => void`    | —                | Called once for each [failure](error-handling.md)         |
 
 Attachment defaults allow 10 files, 25 MiB per file, and JPEG, PNG, WebP,
 HEIC, PDF, or plain text. Override individual fields as needed.
@@ -68,7 +69,8 @@ history, renders suggestions, submits turns, and manages draft and error state.
 | `isModalDefaultOpen`    | `boolean`                             | `true`           | Initial open state for shell configs |
 | `inputProps`            | `Partial<AjoraChatInputProps>`        | —                | Composer configuration               |
 | `style`                 | `StyleProp<ViewStyle>`                | —                | Root view style                      |
-| `onSendError`           | `(error: Error) => void`              | —                | Called when a run fails              |
+| `onSendError`           | `(error: AjoraError) => void`         | —                | Called when a run fails              |
+| `describeError`         | `DescribeError`                       | labels           | Text and button for an error         |
 | `textRenderer`          | `(props) => ReactNode`                | —                | Renders both message roles           |
 | `userTextRenderer`      | `(props) => ReactNode`                | —                | Renders only user text               |
 | `assistantTextRenderer` | `(props) => ReactNode`                | —                | Renders only assistant text          |
@@ -186,7 +188,7 @@ Common props:
 | `attachmentOptions`           | `AttachmentOption[]`                      | Choices in the attachment sheet               |
 | `attachmentPicker`            | component                                 | Replaces the attachment sheet                 |
 | `showSettingsButton`          | `boolean`                                 | Show settings affordance                      |
-| `onSettingsPress`             | `() => void`                              | Settings callback                             |
+| `onSettingsPress`             | `() => void`                              | Replaces opening the agent picker             |
 | `settingsButton`              | `ReactElement`                            | Replaces the settings button and agent picker |
 | `style`                       | `StyleProp<ViewStyle>`                    | Root style                                    |
 
@@ -318,9 +320,10 @@ useHistory({
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
-  error: Error | null;
+  error: AjoraError | null;
   loadMore: () => Promise<void>;
   reload: () => Promise<void>;
+  retry: () => Promise<void>; // repeats the load that failed
 }
 ```
 
@@ -338,7 +341,7 @@ useThreads({
   isLoading: boolean;
   isLoadingMore: boolean;
   hasMore: boolean;
-  error: Error | null;
+  error: AjoraError | null;
   loadMore: () => Promise<void>;
   reload: () => Promise<void>;
   createThread: (

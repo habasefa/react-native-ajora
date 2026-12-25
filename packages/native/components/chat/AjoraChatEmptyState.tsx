@@ -7,7 +7,9 @@ import {
   ViewStyle,
   TextStyle,
   Pressable,
+  Keyboard,
 } from "react-native";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import Ionicons, {
   type IoniconsIconName,
 } from "@react-native-vector-icons/ionicons/static";
@@ -18,6 +20,7 @@ import {
 } from "../../providers/AjoraChatConfigurationProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import type { IconFamily, IconName, Suggestion } from "../../../core";
+import { KeyboardProgressContext } from "./chat-layout";
 import { AjoraIcon } from "../../lib/icons";
 
 /** Default icon used when no icon is specified */
@@ -132,6 +135,37 @@ export type AjoraChatEmptyStateProps = WithSlots<
   EmptyStateRestProps
 >;
 
+/** Leaves the room above an open keyboard to the title and the composer. */
+function HiddenByKeyboard({ children }: { children: React.ReactNode }) {
+  const progress = React.useContext(KeyboardProgressContext);
+  const [isHidden, setIsHidden] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!progress) return undefined;
+    const subscriptions = [
+      Keyboard.addListener("keyboardDidShow", () => setIsHidden(true)),
+      Keyboard.addListener("keyboardDidHide", () => setIsHidden(false)),
+    ];
+    return () => subscriptions.forEach((one) => one.remove());
+  }, [progress]);
+
+  const fade = useAnimatedStyle(
+    // Gone halfway, before the composer slides over them.
+    () => ({ opacity: Math.max(0, 1 - 2 * (progress?.value ?? 0)) }),
+    [progress],
+  );
+  return (
+    <Animated.View
+      style={[styles.suggestions, fade]}
+      pointerEvents={isHidden ? "none" : "auto"}
+      accessibilityElementsHidden={isHidden}
+      importantForAccessibility={isHidden ? "no-hide-descendants" : "auto"}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 // ============================================================================
 // Main Component
 // ============================================================================
@@ -143,7 +177,7 @@ export function AjoraChatEmptyState({
   suggestions,
   onSelectSuggestion,
   colors: colorOverrides,
-  iconSize = 56,
+  iconSize = 32,
   style,
   icon,
   titleContent,
@@ -165,15 +199,14 @@ export function AjoraChatEmptyState({
       title: colorOverrides?.title ?? theme.colors.text,
       subtitle: colorOverrides?.subtitle ?? theme.colors.textSecondary,
       suggestionBackground:
-        colorOverrides?.suggestionBackground ?? theme.colors.surface,
+        colorOverrides?.suggestionBackground ?? "transparent",
       suggestionText: colorOverrides?.suggestionText ?? theme.colors.text,
       suggestionSubtitle:
         colorOverrides?.suggestionSubtitle ?? theme.colors.textSecondary,
       suggestionBorder: colorOverrides?.suggestionBorder ?? theme.colors.border,
-      suggestionIcon: colorOverrides?.suggestionIcon ?? theme.colors.primary,
+      suggestionIcon: colorOverrides?.suggestionIcon ?? theme.colors.iconDefault,
       suggestionIconBackground:
-        colorOverrides?.suggestionIconBackground ??
-        theme.colors.assistantBubble,
+        colorOverrides?.suggestionIconBackground ?? "transparent",
       suggestionArrow:
         colorOverrides?.suggestionArrow ?? theme.colors.textSecondary,
       background: colorOverrides?.background ?? "transparent",
@@ -202,7 +235,7 @@ export function AjoraChatEmptyState({
 
   const BoundTitle = renderSlot(titleContent, AjoraChatEmptyState.Title, {
     children: resolvedTitle,
-    style: { color: colors.title },
+    style: { color: colors.title, fontFamily: theme.typography.reading },
   });
 
   const BoundSubtitle = resolvedSubtitle
@@ -246,7 +279,9 @@ export function AjoraChatEmptyState({
         {BoundTitle}
         {BoundSubtitle}
       </View>
-      {BoundSuggestions}
+      {BoundSuggestions ? (
+        <HiddenByKeyboard>{BoundSuggestions}</HiddenByKeyboard>
+      ) : null}
     </View>
   );
 }
@@ -258,14 +293,16 @@ export function AjoraChatEmptyState({
 export namespace AjoraChatEmptyState {
   export const Icon: React.FC<AjoraChatEmptyStateIconProps> = ({
     name = "sparkles",
-    size = 56,
-    color = "#3B82F6", // primary
+    size = 32,
+    color,
     style,
   }) => (
-    <View style={[styles.iconContainer, style]}>
-      <View style={[styles.iconGlow, { backgroundColor: color + "15" }]}>
-        <Ionicons name={name} size={size} color={color} />
-      </View>
+    <View
+      style={[styles.iconContainer, style]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      <Ionicons name={name} size={size} color={color} />
     </View>
   );
 
@@ -335,7 +372,7 @@ export namespace AjoraChatEmptyState {
               { color: colors?.suggestionText },
               textStyle,
             ]}
-            numberOfLines={1}
+            numberOfLines={2}
           >
             {title}
           </Text>
@@ -356,7 +393,7 @@ export namespace AjoraChatEmptyState {
         <View style={styles.suggestionArrow}>
           <Ionicons
             name="chevron-forward"
-            size={18}
+            size={16}
             color={colors?.suggestionArrow}
           />
         </View>
@@ -400,14 +437,7 @@ const styles = StyleSheet.create({
     paddingVertical: 40,
   },
   iconContainer: {
-    marginBottom: 20,
-  },
-  iconGlow: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    alignItems: "center",
-    justifyContent: "center",
+    marginBottom: 16,
   },
   textContainer: {
     alignItems: "center",
@@ -415,66 +445,59 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   title: {
-    fontSize: 24,
-    fontWeight: "700",
+    fontSize: 28,
+    lineHeight: 36,
     textAlign: "center",
     marginBottom: 8,
-    letterSpacing: -0.5,
   },
   subtitle: {
-    fontSize: 15,
+    fontSize: 16,
     textAlign: "center",
     lineHeight: 22,
+  },
+  suggestions: {
+    width: "100%",
+    alignItems: "center",
   },
   suggestionsContainer: {
     width: "100%",
     maxWidth: 400,
-    gap: 14,
-  },
-  suggestionsLabel: {
-    fontSize: 12,
-    fontWeight: "600",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
-    marginBottom: 4,
-    marginLeft: 4,
+    gap: 8,
   },
   suggestionCard: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 20,
-    borderRadius: 16,
-    borderWidth: 1,
-    minHeight: 80,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 52,
   },
   suggestionCardPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.99 }],
+    opacity: 0.6,
   },
   suggestionIconWrapper: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 16,
+    marginRight: 10,
   },
   suggestionTextContainer: {
     flex: 1,
     justifyContent: "center",
   },
   suggestionTitle: {
-    fontSize: 17,
-    fontWeight: "600",
-    letterSpacing: -0.2,
+    fontSize: 16,
+    lineHeight: 22,
   },
   suggestionDescription: {
     fontSize: 14,
-    marginTop: 3,
+    lineHeight: 20,
   },
   suggestionArrow: {
     marginLeft: 10,
-    opacity: 0.6,
   },
 });
 

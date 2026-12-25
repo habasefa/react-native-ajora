@@ -128,7 +128,7 @@ describe("AjoraChatThoughtsBubble", () => {
   it("falls back to the default label when block has no title", () => {
     const { getByText } = render(
       <AjoraChatThoughtsBubble
-        thinking={{ text: "x", startedAt: 1000, endedAt: 2000 }}
+        thinking={{ text: "x", startedAt: 1000 }}
       />,
     );
     expect(getByText("Thoughts")).toBeTruthy();

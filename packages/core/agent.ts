@@ -551,7 +551,7 @@ export interface StatelessAjoraRuntimeAgentConfig
  * A one-shot, non-persistent variant of `ProxiedAjoraRuntimeAgent`. Intended
  * for provider agents in contexts like suggestions — where the client spins
  * up a fresh `threadId` per run and we don't want those runs materializing
- * as ghost threads in the magnus thread store.
+ * as ghost threads in the thread store.
  *
  * Every outbound run injects `stateless: true` + `isEphemeral: true` into
  * `forwardedProps` so the backend can recognize the run and opt out of

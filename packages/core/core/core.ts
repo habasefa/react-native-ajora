@@ -452,11 +452,12 @@ export class AjoraCore {
   ): Promise<ThreadRecord> {
     const agent = this.getAgent(agentId);
     if (!(agent instanceof ProxiedAjoraRuntimeAgent)) {
-      throw new Error(
+      throw new AjoraError(
         `createThread requires a runtime-proxied agent (got ${agent?.constructor.name ?? "null"} for "${agentId}")`,
+        { kind: "configuration" },
       );
     }
-    return agent.createThread(request);
+    return this.reportThreadFailure(agentId, agent.createThread(request));
   }
 
   /**
@@ -468,11 +469,28 @@ export class AjoraCore {
   ): Promise<ListThreadsResponse> {
     const agent = this.getAgent(agentId);
     if (!(agent instanceof ProxiedAjoraRuntimeAgent)) {
-      throw new Error(
+      throw new AjoraError(
         `listThreads requires a runtime-proxied agent (got ${agent?.constructor.name ?? "null"} for "${agentId}")`,
+        { kind: "configuration" },
       );
     }
-    return agent.listThreads(request);
+    return this.reportThreadFailure(agentId, agent.listThreads(request));
+  }
+
+  private async reportThreadFailure<T>(
+    agentId: string,
+    request: Promise<T>,
+  ): Promise<T> {
+    try {
+      return await request;
+    } catch (error) {
+      await this.emitError({
+        error,
+        code: AjoraCoreErrorCode.THREAD_REQUEST_FAILED,
+        context: { agentId },
+      });
+      throw error;
+    }
   }
 
   /**

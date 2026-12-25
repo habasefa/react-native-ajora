@@ -7,6 +7,7 @@ import {
   Animated,
 } from "react-native";
 import Ionicons from "@react-native-vector-icons/ionicons/static";
+import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { renderSlot, SlotValue } from "../../lib/slots";
 import {
   AjoraChatDefaultLabels,
@@ -14,11 +15,19 @@ import {
 } from "../../providers/AjoraChatConfigurationProvider";
 
 const DefaultOpenIcon: React.FC = () => (
-  <Ionicons name="chatbubble-outline" size={24} color="#FFFFFF" />
+  <Ionicons
+    name="chatbubble-outline"
+    size={24}
+    color={useAjoraTheme().colors.onPrimary}
+  />
 );
 
 const DefaultCloseIcon: React.FC = () => (
-  <Ionicons name="close" size={24} color="#FFFFFF" />
+  <Ionicons
+    name="close"
+    size={24}
+    color={useAjoraTheme().colors.onPrimary}
+  />
 );
 
 export interface AjoraChatToggleButtonProps {
@@ -36,6 +45,7 @@ export const AjoraChatToggleButton = React.forwardRef<
   any,
   AjoraChatToggleButtonProps
 >(({ openIcon, closeIcon, style, disabled }, ref) => {
+  const { colors } = useAjoraTheme();
   const configuration = useAjoraChatConfiguration();
   const labels = configuration?.labels ?? AjoraChatDefaultLabels;
 
@@ -89,10 +99,12 @@ export const AjoraChatToggleButton = React.forwardRef<
       disabled={disabled}
       style={({ pressed }) => [
         styles.button,
+        { backgroundColor: colors.primary },
         pressed && styles.pressed,
         disabled && styles.disabled,
         style,
       ]}
+      accessibilityRole="button"
       accessibilityLabel={
         isOpen ? labels.chatToggleCloseLabel : labels.chatToggleOpenLabel
       }
@@ -150,14 +162,13 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "#007AFF",
     alignItems: "center",
     justifyContent: "center",
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
-    elevation: 5,
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
   },
   pressed: {
     transform: [{ scale: 0.96 }],

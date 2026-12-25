@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 let modalOpen = false;
 let lastSheetProps: Record<string, unknown> = {};
+let sheetContent: unknown;
 
 vi.mock("react-native", () => ({
   View: ({ children, ...props }: any) =>
@@ -26,6 +27,7 @@ vi.mock("react-native", () => ({
 vi.mock("@gorhom/bottom-sheet", () => ({
   default: React.forwardRef(({ children, ...props }: any, _ref: any) => {
     lastSheetProps = props;
+    sheetContent = children;
     return React.createElement("section", null, children);
   }),
   BottomSheetBackdrop: () => null,
@@ -156,5 +158,24 @@ describe("AjoraSidebarView host interaction", () => {
 
     expect(lastSheetProps.index).toBe(0);
     expect(getHitAreaProps().pointerEvents).toBe("auto");
+  });
+
+  it("lets screen readers into the sheet", () => {
+    act(() => {
+      renderer = TestRenderer.create(<AjoraSidebarView messages={[]} />);
+    });
+
+    expect(lastSheetProps.accessible).toBe(false);
+  });
+
+  it("keeps the chat out of the sheet's first layout", () => {
+    act(() => {
+      renderer = TestRenderer.create(<AjoraSidebarView messages={[]} />);
+    });
+
+    // In the flow, it would keep the height that its messages had before the
+    // sheet had one, and push the composer off the screen.
+    const chat = (sheetContent as any).props.children;
+    expect(chat.props.style).toEqual({ position: "absolute" });
   });
 });

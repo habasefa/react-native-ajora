@@ -2,10 +2,12 @@ import React, { useMemo } from "react";
 import { Modal, View, StyleSheet, StyleProp, ViewStyle } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { InModalContext } from "./chat-layout";
 import AjoraChatView, { AjoraChatViewProps } from "./AjoraChatView";
 import { AjoraModalHeader } from "./AjoraModalHeader";
 import { AjoraChatToggleButton } from "./AjoraChatToggleButton";
 import { renderSlot, SlotValue } from "../../lib/slots";
+import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { useAjoraChatConfiguration } from "../../providers/AjoraChatConfigurationProvider";
 
 export type AjoraPopupViewProps = AjoraChatViewProps & {
@@ -18,6 +20,7 @@ export function AjoraPopupView({
   style,
   ...restProps
 }: AjoraPopupViewProps) {
+  const { colors } = useAjoraTheme();
   const configuration = useAjoraChatConfiguration();
   const isPopupOpen = configuration?.isModalOpen ?? false;
   const setModalOpen = configuration?.setModalOpen;
@@ -36,12 +39,20 @@ export function AjoraPopupView({
         onRequestClose={() => setModalOpen?.(false)}
       >
         {/* A Modal is its own window, outside the app's gesture root and insets. */}
-        <GestureHandlerRootView style={[styles.container, style]}>
+        <GestureHandlerRootView
+          style={[
+            styles.container,
+            { backgroundColor: colors.background },
+            style,
+          ]}
+        >
           <SafeAreaProvider>
             <SafeAreaView style={styles.safeArea}>
               {headerElement}
               <View style={styles.chatContainer}>
-                <AjoraChatView {...restProps} style={styles.chatView} />
+                <InModalContext.Provider value={true}>
+                  <AjoraChatView {...restProps} style={styles.chatView} />
+                </InModalContext.Provider>
               </View>
             </SafeAreaView>
           </SafeAreaProvider>
@@ -54,7 +65,6 @@ export function AjoraPopupView({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#FFFFFF",
   },
   safeArea: {
     flex: 1,

@@ -60,6 +60,8 @@ const UserMessageActionSheet = forwardRef<
 
   return (
     <BottomSheetModal
+      // Otherwise screen readers see one element instead of the content.
+      accessible={false}
       ref={ref}
       index={0}
       snapPoints={snapPoints}

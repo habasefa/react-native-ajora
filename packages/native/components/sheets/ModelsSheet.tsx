@@ -380,6 +380,8 @@ export const ModelsSheet = forwardRef<BottomSheetModal, ModelsSheetProps>(
     if (!models || models.length === 0) {
       return (
         <BottomSheetModal
+          // Otherwise screen readers see one element instead of the content.
+          accessible={false}
           ref={ref}
           snapPoints={["30%"]}
           enableDynamicSizing={false}
@@ -418,6 +420,8 @@ export const ModelsSheet = forwardRef<BottomSheetModal, ModelsSheetProps>(
 
     return (
       <BottomSheetModal
+        // Otherwise screen readers see one element instead of the content.
+        accessible={false}
         ref={ref}
         snapPoints={snapPoints}
         enableDynamicSizing={false}
@@ -509,7 +513,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 16,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     borderColor: "transparent",
   },
   modelInfo: {
@@ -522,10 +526,9 @@ const styles = StyleSheet.create({
   },
   modelName: {
     fontSize: 16,
-    fontWeight: "500",
   },
   modelNameSelected: {
-    fontWeight: "600",
+    fontWeight: "500",
   },
   modelDescription: {
     fontSize: 14,
@@ -552,9 +555,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: "700",
-    textTransform: "uppercase",
+    fontSize: 12,
+    fontWeight: "500",
   },
   emptyContainer: {
     flex: 1,

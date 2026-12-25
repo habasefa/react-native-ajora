@@ -1,13 +1,19 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect } from "react";
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
 import Animated, {
-  runOnJS,
+  cancelAnimation,
+  Easing,
+  type SharedValue,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
+  withRepeat,
   withTiming,
-  withSequence,
-  interpolate,
 } from "react-native-reanimated";
+import {
+  AjoraChatDefaultLabels,
+  useAjoraChatConfiguration,
+} from "../../providers/AjoraChatConfigurationProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 
 // ============================================================================
@@ -17,7 +23,7 @@ import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 export interface AjoraChatThinkingIndicatorProps {
   /** Whether the assistant is currently thinking/running */
   isThinking?: boolean;
-  /** Optional title from THINKING_START (e.g., "Planning"). Renders bold
+  /** Optional title from THINKING_START (e.g., "Planning"). Shown
    *  above the streamed text. */
   title?: string;
   /** Optional live thinking text. Only the last non-empty line is shown,
@@ -51,73 +57,71 @@ interface LoadingDotsProps {
   style?: StyleProp<ViewStyle>;
 }
 
+const CYCLE_MS = 1200;
+const STEADY = 1;
+
+function Dot({
+  clock,
+  index,
+  color,
+  size,
+}: {
+  clock: SharedValue<number>;
+  index: number;
+  color?: string;
+  size: number;
+}) {
+  const animatedStyle = useAnimatedStyle(() => {
+    // Each dot brightens a sixth of the cycle after the one before it.
+    const phase = (clock.value - index / 6 + 1) % 1;
+    const strength =
+      clock.value === STEADY ? 1 : Math.max(0, Math.sin(phase * 2 * Math.PI));
+    return { opacity: 0.3 + 0.7 * strength };
+  });
+  return (
+    <Animated.View
+      style={[
+        { width: size, height: size, borderRadius: size / 2 },
+        { backgroundColor: color },
+        animatedStyle,
+      ]}
+    />
+  );
+}
+
 const LoadingDots: React.FC<LoadingDotsProps> = ({
   dotColor,
   dotSize = 6,
   gap = 6,
   style,
 }) => {
-  const dot1 = useSharedValue(0);
-  const dot2 = useSharedValue(0);
-  const dot3 = useSharedValue(0);
+  const isReducedMotion = useReducedMotion();
+  const clock = useSharedValue(0);
 
   useEffect(() => {
-    const animateDots = () => {
-      dot1.value = withSequence(
-        withTiming(1, { duration: 200 }),
-        withTiming(0, { duration: 200 }),
-      );
-      dot2.value = withSequence(
-        withTiming(0, { duration: 200 }),
-        withTiming(1, { duration: 200 }),
-        withTiming(0, { duration: 200 }),
-      );
-      dot3.value = withSequence(
-        withTiming(0, { duration: 400 }),
-        withTiming(1, { duration: 200 }),
-        withTiming(0, { duration: 200 }),
-      );
-    };
-
-    animateDots();
-    const interval = setInterval(animateDots, 600);
-    return () => clearInterval(interval);
-  }, [dot1, dot2, dot3]);
-
-  const dot1Style = useAnimatedStyle(() => ({
-    opacity: interpolate(dot1.value, [0, 1], [0.3, 1]),
-    transform: [{ scale: interpolate(dot1.value, [0, 1], [0.8, 1.2]) }],
-  }));
-
-  const dot2Style = useAnimatedStyle(() => ({
-    opacity: interpolate(dot2.value, [0, 1], [0.3, 1]),
-    transform: [{ scale: interpolate(dot2.value, [0, 1], [0.8, 1.2]) }],
-  }));
-
-  const dot3Style = useAnimatedStyle(() => ({
-    opacity: interpolate(dot3.value, [0, 1], [0.3, 1]),
-    transform: [{ scale: interpolate(dot3.value, [0, 1], [0.8, 1.2]) }],
-  }));
-
-  const dotStyles = StyleSheet.create({
-    container: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: gap,
-    },
-    dot: {
-      width: dotSize,
-      height: dotSize,
-      borderRadius: dotSize / 2,
-      backgroundColor: dotColor,
-    },
-  });
+    if (isReducedMotion) {
+      clock.value = STEADY;
+      return undefined;
+    }
+    clock.value = 0;
+    clock.value = withRepeat(
+      withTiming(0.999, { duration: CYCLE_MS, easing: Easing.linear }),
+      -1,
+    );
+    return () => cancelAnimation(clock);
+  }, [clock, isReducedMotion]);
 
   return (
-    <View style={[dotStyles.container, style]}>
-      <Animated.View style={[dotStyles.dot, dot1Style]} />
-      <Animated.View style={[dotStyles.dot, dot2Style]} />
-      <Animated.View style={[dotStyles.dot, dot3Style]} />
+    <View style={[styles.dots, { gap }, style]}>
+      {[0, 1, 2].map((index) => (
+        <Dot
+          key={index}
+          clock={clock}
+          index={index}
+          color={dotColor}
+          size={dotSize}
+        />
+      ))}
     </View>
   );
 };
@@ -141,145 +145,63 @@ function lastLine(text: string | undefined): string {
 // Main Component
 // ============================================================================
 
-const COMPACT_HEIGHT = 35;
-const EXPANDED_HEIGHT = 56;
-const COMPACT_WIDTH = 52;
-
 export function AjoraChatThinkingIndicator({
   isThinking = false,
   title,
   text,
   dotColor,
   dotSize = 6,
-  gap = 6,
+  gap = 5,
   style,
   colors: colorOverrides,
 }: AjoraChatThinkingIndicatorProps) {
   const theme = useAjoraTheme();
+  const labels = useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
+  if (!isThinking) return null;
 
   const colors = {
-    background: colorOverrides?.background ?? theme.colors.assistantBubble,
-    dotDefault: colorOverrides?.dotDefault ?? theme.colors.textSecondary,
+    background: colorOverrides?.background ?? "transparent",
+    dotDefault: colorOverrides?.dotDefault ?? theme.colors.primary,
     title: colorOverrides?.title ?? theme.colors.text,
     text: colorOverrides?.text ?? theme.colors.textSecondary,
   };
-
-  const resolvedDotColor = dotColor ?? colors.dotDefault;
   const liveText = lastLine(text);
-  const hasContent = !!(title || liveText);
-  const targetHeight = hasContent ? EXPANDED_HEIGHT : COMPACT_HEIGHT;
 
-  const yCoords = useSharedValue(200);
-  const heightScale = useSharedValue(0);
-  const marginScale = useSharedValue(0);
-
-  const [isVisible, setIsVisible] = useState(isThinking);
-
-  const containerStyle = useAnimatedStyle(
-    () => ({
-      transform: [
-        {
-          translateY: yCoords.value,
-        },
-      ],
-      height: heightScale.value,
-      marginBottom: marginScale.value,
-    }),
-    [yCoords, heightScale, marginScale],
-  );
-
-  const slideIn = useCallback(() => {
-    const duration = 250;
-
-    yCoords.value = withTiming(0, { duration });
-    heightScale.value = withTiming(targetHeight, { duration });
-    marginScale.value = withTiming(8, { duration });
-  }, [yCoords, heightScale, marginScale, targetHeight]);
-
-  const slideOut = useCallback(() => {
-    const duration = 250;
-
-    yCoords.value = withTiming(200, { duration }, (isFinished) => {
-      if (isFinished) runOnJS(setIsVisible)(false);
-    });
-    heightScale.value = withTiming(0, { duration });
-    marginScale.value = withTiming(0, { duration });
-  }, [yCoords, heightScale, marginScale]);
-
-  useEffect(() => {
-    if (isVisible) {
-      if (isThinking) {
-        slideIn();
-      } else {
-        slideOut();
-      }
-    }
-  }, [isVisible, isThinking, slideIn, slideOut]);
-
-  // Re-run slideIn when the target height shifts mid-stream (e.g. content
-  // arrives after the indicator was already in compact dot mode).
-  useEffect(() => {
-    if (isVisible && isThinking) {
-      heightScale.value = withTiming(targetHeight, { duration: 200 });
-    }
-  }, [isVisible, isThinking, targetHeight, heightScale]);
-
-  useEffect(() => {
-    if (isThinking) {
-      setIsVisible(true);
-    }
-  }, [isThinking]);
-
-  if (!isVisible) return null;
-
+  // It leaves at once: the answer that replaces it starts in the same place.
   return (
-    <Animated.View
-      style={[
-        styles.container,
-        hasContent ? styles.containerExpanded : styles.containerCompact,
-        { backgroundColor: colors.background },
-        containerStyle,
-        style,
-      ]}
+    <View
+      style={[styles.container, { backgroundColor: colors.background }, style]}
+      accessible
+      accessibilityLabel={title || labels.chatLoadingThinking}
     >
-      {hasContent ? (
-        <View style={styles.row}>
-          <LoadingDots
-            dotColor={resolvedDotColor}
-            dotSize={dotSize}
-            gap={gap}
-            style={styles.dotsLeading}
-          />
-          <View style={styles.textColumn}>
-            {title ? (
-              <Text
-                style={[styles.title, { color: colors.title }]}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {title}
-              </Text>
-            ) : null}
-            {liveText ? (
-              <Text
-                style={[styles.text, { color: colors.text }]}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {liveText}
-              </Text>
-            ) : null}
-          </View>
+      <LoadingDots
+        dotColor={dotColor ?? colors.dotDefault}
+        dotSize={dotSize}
+        gap={gap}
+      />
+      {title || liveText ? (
+        <View style={styles.textColumn}>
+          {title ? (
+            <Text
+              style={[styles.title, { color: colors.title }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {title}
+            </Text>
+          ) : null}
+          {liveText ? (
+            <Text
+              style={[styles.text, { color: colors.text }]}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+            >
+              {liveText}
+            </Text>
+          ) : null}
         </View>
-      ) : (
-        <LoadingDots
-          dotColor={resolvedDotColor}
-          dotSize={dotSize}
-          gap={gap}
-          style={styles.dots}
-        />
-      )}
-    </Animated.View>
+      ) : null}
+    </View>
   );
 }
 
@@ -289,44 +211,26 @@ export function AjoraChatThinkingIndicator({
 
 const styles = StyleSheet.create({
   container: {
-    marginLeft: 12,
-    borderRadius: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    overflow: "hidden",
-  },
-  containerCompact: {
-    width: COMPACT_WIDTH,
-  },
-  containerExpanded: {
-    alignSelf: "stretch",
-    marginRight: 12,
-  },
-  row: {
     flexDirection: "row",
     alignItems: "center",
-    flex: 1,
+    minHeight: 24,
+    paddingHorizontal: 20,
+    gap: 12,
   },
-  dotsLeading: {
-    marginRight: 10,
+  dots: {
+    flexDirection: "row",
+    alignItems: "center",
   },
   textColumn: {
     flex: 1,
-    justifyContent: "center",
   },
   title: {
-    fontSize: 13,
-    fontWeight: "600",
+    fontSize: 14,
+    lineHeight: 20,
   },
   text: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  dots: {
-    flex: 1,
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
+    fontSize: 14,
+    lineHeight: 20,
   },
 });
 

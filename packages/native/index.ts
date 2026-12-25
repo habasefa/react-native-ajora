@@ -28,3 +28,10 @@ export {
   type AjoraIconComponent,
   type AjoraIconFamilies,
 } from "./lib/icons";
+export {
+  AjoraCoreErrorCode,
+  AjoraError,
+  type AjoraErrorEvent,
+  type AjoraErrorKind,
+  type AjoraErrorOptions,
+} from "../core";

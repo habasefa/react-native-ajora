@@ -126,6 +126,7 @@ export const AjoraMentionSuggestions: FC<AjoraMentionSuggestionsProps> = ({
                 onPress={() => onSelect(one)}
                 style={({ pressed }) => [
                   styles.item,
+                  { borderBottomColor: colors.border },
                   pressed && { backgroundColor: colors.highlight },
                   customTheme?.item,
                 ]}
@@ -178,7 +179,7 @@ const styles = StyleSheet.create({
     width: "100%",
     marginBottom: 8,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     ...Platform.select({
       ios: {
@@ -195,7 +196,6 @@ const styles = StyleSheet.create({
   item: {
     padding: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: "rgba(0,0,0,0.05)",
   },
   contentContainer: {
     flexDirection: "row",

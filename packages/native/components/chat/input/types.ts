@@ -1,3 +1,4 @@
+import type { AttachmentRejection } from "../../../hooks/use-attachment-uploader";
 import type React from "react";
 import type { StyleProp, TextStyle, View, ViewStyle } from "react-native";
 import type { IoniconsIconName } from "@react-native-vector-icons/ionicons/static";
@@ -63,6 +64,8 @@ export interface AjoraChatInputTheme {
     text?: string;
     placeholder?: string;
     primary?: string;
+    /** Icon on `primary` */
+    onPrimary?: string;
     secondary?: string;
     accent?: string;
     iconDefault?: string;
@@ -189,10 +192,11 @@ export interface AjoraChatInputProps {
   selectedModelId?: string;
   /** Custom model options */
   models?: ModelOption[];
-  /** Called when an attachment is rejected by validation (size/MIME/count). */
-  onAttachmentRejected?: (
-    rejections: Array<{ file: FileAttachment; reason: string }>,
-  ) => void;
+  /**
+   * Called when attachments are refused because of their size, type or number.
+   * The composer then leaves telling the user to you.
+   */
+  onAttachmentRejected?: (rejections: AttachmentRejection[]) => void;
 
   /** Replacements for single icons. The buttons around them stay. */
   icons?: {

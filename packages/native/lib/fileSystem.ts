@@ -122,6 +122,11 @@ export interface FileOperationResult {
   success: boolean;
   /** Error message if operation failed */
   error?: string;
+  /**
+   * The user changed their mind, or was already told why it did not work. Not
+   * worth an error message.
+   */
+  isDismissed?: boolean;
   /** File attachment if successful */
   attachment?: FileAttachment;
   /** Multiple file attachments if multiple selection */
@@ -154,7 +159,7 @@ export async function requestCameraPermission(): Promise<boolean> {
     }
     return true;
   } catch (error) {
-    console.error("Error requesting camera permission:", error);
+    console.warn("Error requesting camera permission:", error);
     return false;
   }
 }
@@ -181,7 +186,7 @@ export async function requestMediaLibraryPermission(): Promise<boolean> {
     }
     return true;
   } catch (error) {
-    console.error("Error requesting media library permission:", error);
+    console.warn("Error requesting media library permission:", error);
     return false;
   }
 }
@@ -231,6 +236,7 @@ export async function takePhoto(
       return {
         success: false,
         error: "Camera permission denied",
+        isDismissed: true,
       };
     }
 
@@ -247,6 +253,7 @@ export async function takePhoto(
       return {
         success: false,
         error: "Camera capture canceled",
+        isDismissed: true,
       };
     }
 
@@ -272,7 +279,7 @@ export async function takePhoto(
       attachment,
     };
   } catch (error) {
-    console.error("Error taking photo:", error);
+    console.warn("Error taking photo:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
@@ -296,6 +303,7 @@ export async function pickImages(
       return {
         success: false,
         error: "Media library permission denied",
+        isDismissed: true,
       };
     }
 
@@ -311,6 +319,7 @@ export async function pickImages(
       return {
         success: false,
         error: "Image selection canceled",
+        isDismissed: true,
       };
     }
 
@@ -344,7 +353,7 @@ export async function pickImages(
       attachment: attachments[0],
     };
   } catch (error) {
-    console.error("Error picking images:", error);
+    console.warn("Error picking images:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
@@ -385,6 +394,7 @@ export async function pickDocuments(
       return {
         success: false,
         error: "Document selection canceled",
+        isDismissed: true,
       };
     }
 
@@ -416,7 +426,7 @@ export async function pickDocuments(
       attachment: attachments[0],
     };
   } catch (error) {
-    console.error("Error picking documents:", error);
+    console.warn("Error picking documents:", error);
     return {
       success: false,
       error: error instanceof Error ? error.message : "Unknown error",
@@ -438,7 +448,7 @@ export async function getFileInfo(
     const info = await FileSystem.getInfoAsync(uri);
     return info;
   } catch (error) {
-    console.error("Error getting file info:", error);
+    console.warn("Error getting file info:", error);
     return null;
   }
 }
@@ -461,7 +471,7 @@ export async function readFileAsBase64(uri: string): Promise<string | null> {
     });
     return base64;
   } catch (error) {
-    console.error("Error reading file as base64:", error);
+    console.warn("Error reading file as base64:", error);
     return null;
   }
 }
@@ -476,7 +486,7 @@ export async function readFileAsString(uri: string): Promise<string | null> {
     });
     return content;
   } catch (error) {
-    console.error("Error reading file as string:", error);
+    console.warn("Error reading file as string:", error);
     return null;
   }
 }
@@ -495,7 +505,7 @@ export async function copyFile(
     });
     return true;
   } catch (error) {
-    console.error("Error copying file:", error);
+    console.warn("Error copying file:", error);
     return false;
   }
 }
@@ -512,7 +522,7 @@ export async function deleteFile(uri: string): Promise<boolean> {
     await FileSystem.deleteAsync(uri, { idempotent: true });
     return true;
   } catch (error) {
-    console.error("Error deleting file:", error);
+    console.warn("Error deleting file:", error);
     return false;
   }
 }
@@ -528,7 +538,7 @@ export async function getFileSize(uri: string): Promise<number | null> {
     }
     return null;
   } catch (error) {
-    console.error("Error getting file size:", error);
+    console.warn("Error getting file size:", error);
     return null;
   }
 }

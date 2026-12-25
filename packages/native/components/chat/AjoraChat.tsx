@@ -8,8 +8,8 @@ import {
   AjoraChatLabels,
   useAjoraChatConfiguration,
 } from "../../providers/AjoraChatConfigurationProvider";
-import { DEFAULT_AGENT_ID, randomUUID } from "../../../shared";
-import { Suggestion, toRunError } from "../../../core";
+import { AjoraError, DEFAULT_AGENT_ID, randomUUID } from "../../../shared";
+import { AjoraCoreErrorCode, Suggestion, toRunError } from "../../../core";
 import React, {
   useCallback,
   useEffect,
@@ -17,13 +17,17 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { StyleSheet, View } from "react-native";
 import { merge } from "ts-deepmerge";
 import { useAjora } from "../../providers/AjoraProvider";
+import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
+import type { AjoraCoreReact } from "../../lib/react-core";
 import { AbstractAgent } from "@ag-ui/client";
 import { renderSlot, SlotValue } from "../../lib/slots";
 import {
   computeRegenerateSlice,
   dropFailedAnswer,
+  untilLastQuestion,
 } from "../../lib/regenerate-slice";
 import { getUserMessageText, toPlainMentions } from "../../lib/message-text";
 import { ChatSheetProvider } from "../sheets/SheetHost";
@@ -31,9 +35,10 @@ import UserMessageActionSheet from "../sheets/UserMessageActionSheet";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import * as Clipboard from "expo-clipboard";
 import { UserMessage } from "@ag-ui/core";
-import { AjoraChatError } from "../../types";
 import { DEFAULT_MODEL_ID } from "../../../shared/constants";
-import { AjoraChatErrorBoundary } from "../AjoraChatErrorBoundary";
+import { AjoraRenderBoundary } from "../AjoraRenderBoundary";
+import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
+import type { DescribeError } from "../../lib/describe-error";
 import type { FileAttachment } from "../../lib/fileSystem";
 import type { AjoraTextRenderer } from "../../types";
 
@@ -104,8 +109,13 @@ export type AjoraChatProps = Omit<
 
   /** Called when a message is long pressed */
   onMessageLongPress?: (message: any) => void;
-  /** Called when message send fails */
-  onSendError?: (error: Error) => void;
+  /** Called once when a message could not be sent or answered. */
+  onSendError?: (error: AjoraError) => void;
+  /**
+   * What to show for an error, e.g. a "Sign in" button for an expired session.
+   * Return `undefined` to keep the default.
+   */
+  describeError?: DescribeError;
   /** Renderer applied to both user and assistant messages unless a
       side-specific renderer is provided. */
   textRenderer?: AjoraTextRenderer;
@@ -114,7 +124,74 @@ export type AjoraChatProps = Omit<
   /** Overrides `textRenderer` for assistant messages only. */
   assistantTextRenderer?: AjoraTextRenderer;
 };
-export function AjoraChat({
+
+/** Why the last answer is missing or incomplete, and what "Try again" does. */
+interface ChatFailure {
+  error: AjoraError;
+  /**
+   * - `run`: ask again.
+   * - `resume`: the connection broke, but the server may have finished the
+   *   answer. Fetch it, and ask again only if there is none.
+   * - `draft`: the message is back in the composer, so Send is the only retry.
+   */
+  recovery: "run" | "resume" | "draft";
+}
+
+/**
+ * A chat with an agent. Whatever fails inside, down to a missing agent or a
+ * component that throws, is shown in place of the chat and reported to
+ * `onError` of the provider; it does not reach the app around it.
+ */
+export function AjoraChat(props: AjoraChatProps) {
+  const { ajora } = useAjora();
+  const config = useAjoraChatConfiguration();
+  const agentId = props.agentId ?? config?.agentId ?? DEFAULT_AGENT_ID;
+  const threadId = props.threadId ?? config?.threadId;
+
+  return (
+    <AjoraRenderBoundary
+      resetKey={[agentId, threadId, ...Object.keys(ajora.agents)].join()}
+      onError={(error, componentStack) =>
+        void ajora.emitError({
+          error,
+          code: AjoraCoreErrorCode.RENDER_FAILED,
+          context: { agentId, componentStack },
+        })
+      }
+      fallback={(error, retry) => (
+        <AjoraChatConfigurationProvider
+          labels={props.labels}
+          describeError={props.describeError}
+        >
+          <CrashedChat error={error} onRetry={retry} />
+        </AjoraChatConfigurationProvider>
+      )}
+    >
+      <AjoraChatInner {...props} />
+    </AjoraRenderBoundary>
+  );
+}
+
+function CrashedChat({
+  error,
+  onRetry,
+}: {
+  error: unknown;
+  onRetry: () => void;
+}) {
+  const { colors } = useAjoraTheme();
+  return (
+    <View style={[styles.crashed, { backgroundColor: colors.background }]}>
+      <AjoraChatErrorMessage
+        variant="page"
+        error={AjoraError.from(error)}
+        onRetry={onRetry}
+      />
+    </View>
+  );
+}
+
+function AjoraChatInner({
   agentId,
   modelId,
   threadId,
@@ -125,6 +202,7 @@ export function AjoraChat({
   starterSuggestions,
   suggestions: controlledSuggestions,
   textSelectable,
+  describeError,
   ...props
 }: AjoraChatProps) {
   // Check for existing configuration provider
@@ -142,7 +220,7 @@ export function AjoraChat({
   const { agent } = useAgent({ agentId: resolvedAgentId });
   const { ajora } = useAjora();
 
-  // Resolve a real model id. Consumers (e.g. magnus.tsx) commonly initialise
+  // Resolve a real model id. Consumers commonly initialise
   // their model selection state to the placeholder string `"default"` and
   // rely on us to fall back to a real registered model. A naive
   // `modelId ?? DEFAULT_MODEL_ID` chain returns `"default"` verbatim — which
@@ -162,7 +240,9 @@ export function AjoraChat({
     const freeModel = ajora.models?.find(
       (m) => m.tier === "free" || m.tier?.toLowerCase() === "free",
     );
-    return freeModel?.id ?? ajora.models?.[0]?.id ?? candidate ?? DEFAULT_MODEL_ID;
+    return (
+      freeModel?.id ?? ajora.models?.[0]?.id ?? candidate ?? DEFAULT_MODEL_ID
+    );
   }, [modelId, existingConfig?.modelId, ajora.models]);
 
   // Load persisted messages for the active thread. The hook handles initial
@@ -173,18 +253,16 @@ export function AjoraChat({
     hasMore: hasMoreHistory,
     loadMore: loadEarlierMessages,
     error: historyError,
-    reload: reloadHistory,
+    retry: retryHistory,
   } = useHistory({
     agentId: resolvedAgentId,
     threadId: resolvedThreadId,
   });
 
-  const {
-    suggestions: autoSuggestions,
-    isLoading: isSuggestionsLoading,
-  } = useSuggestions({
-    agentId: resolvedAgentId,
-  });
+  const { suggestions: autoSuggestions, isLoading: isSuggestionsLoading } =
+    useSuggestions({
+      agentId: resolvedAgentId,
+    });
 
   const {
     inputProps: providedInputProps,
@@ -201,53 +279,14 @@ export function AjoraChat({
   const [selectedUserMessage, setSelectedUserMessage] = React.useState<
     UserMessage | undefined
   >();
-  const [error, setError] = useState<AjoraChatError | null>(null);
-  // True when the failed message went back to the composer. Retrying the run
-  // would then have no message to answer, so Send is the only retry.
-  const [isDraftRestored, setIsDraftRestored] = useState(false);
-  const clearError = useCallback(() => {
-    setError(null);
-    setIsDraftRestored(false);
-  }, []);
+  const [failure, setFailure] = useState<ChatFailure | null>(null);
+  const clearFailure = useCallback(() => setFailure(null), []);
 
   // Tracks whether the user has an in-flight message send. Distinct from
   // `agent.isRunning`, which also flips true while `connectAgent` holds an
   // SSE stream open during thread attach — that would incorrectly surface a
   // stop button when simply opening a thread.
   const [isSending, setIsSending] = useState(false);
-
-  const parseAjoraError = useCallback((err: any): AjoraChatError => {
-    let errorMessage = "Something went wrong please try again later";
-    let errorCode: string | undefined;
-    let details: any;
-
-    if (typeof err === "string") {
-      errorMessage = err;
-    } else if (err) {
-      errorMessage = err.message || errorMessage;
-      errorCode = err.code || err.status; // http-request-patch sets .status and .payload
-      details = err.payload || err.details;
-    }
-
-    const lowerMessage = errorMessage.toLowerCase();
-    if (
-      lowerMessage.includes("fetch failed") ||
-      lowerMessage.includes("network request failed") ||
-      lowerMessage.includes("java.io.ioexception") ||
-      lowerMessage.includes("java.net.connectexception") ||
-      lowerMessage.includes("unexpected end of stream") ||
-      lowerMessage.includes("network error")
-    ) {
-      return {
-        type: "network",
-        message: errorMessage,
-        code: errorCode,
-        details,
-      };
-    }
-
-    return { type: "runtime", message: errorMessage, code: errorCode, details };
-  }, []);
 
   useEffect(() => {
     if (
@@ -264,12 +303,12 @@ export function AjoraChat({
         }
       }
     }
-  // NOTE: `ajora.models` is intentionally excluded — it's a getter whose
-  // reference changes whenever the internal array is replaced.
-  // `resolvedModelId` already depends on `ajora.models` via its own useMemo,
-  // so changes propagate through `resolvedModelId` without needing the
-  // unstable getter here.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // NOTE: `ajora.models` is intentionally excluded — it's a getter whose
+    // reference changes whenever the internal array is replaced.
+    // `resolvedModelId` already depends on `ajora.models` via its own useMemo,
+    // so changes propagate through `resolvedModelId` without needing the
+    // unstable getter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     modelId,
     resolvedModelId,
@@ -283,6 +322,49 @@ export function AjoraChat({
   const resolvedModelIdRef = React.useRef(resolvedModelId);
   resolvedModelIdRef.current = resolvedModelId;
 
+  /**
+   * Join an answer that the server is still writing for this thread, e.g. after
+   * the app was closed. Most threads have none, and not every server supports
+   * it, so a request that fails is only reported to the app. An answer that
+   * arrived in part and then broke off is shown as such.
+   */
+  const connectToLiveAnswer = useCallback(() => {
+    let isIgnored = false;
+    let hasStarted = false;
+    let isShown = false;
+    const show = (error: AjoraError, recovery: ChatFailure["recovery"]) => {
+      if (!isIgnored && hasStarted && error.kind !== "aborted") {
+        isShown = true;
+        setFailure({ error, recovery });
+      }
+    };
+    const subscription = agent.subscribe({
+      onRunStartedEvent: () => {
+        hasStarted = true;
+        // The run that failed is not the last one of the thread.
+        if (!isIgnored) setFailure(null);
+      },
+      onRunErrorEvent: ({ event }) => show(toRunError(event), "run"),
+    });
+    const ignore = () => {
+      isIgnored = true;
+      subscription.unsubscribe();
+    };
+    const done = ajora
+      .connectAgent({ agent, modelId: resolvedModelIdRef.current })
+      .then(
+        () => undefined,
+        (cause) => {
+          const error = AjoraError.from(cause);
+          show(error, "resume");
+          return error;
+        },
+      )
+      .then((error) => ({ error, isShown }))
+      .finally(ignore);
+    return { done, ignore };
+  }, [agent, ajora]);
+
   useEffect(() => {
     const knownAgents = Object.keys(ajora.agents ?? {});
     const isRegistered = knownAgents.includes(resolvedAgentId);
@@ -292,25 +374,12 @@ export function AjoraChat({
       return;
     }
 
-    let cancelled = false;
-
-    const connect = async (agent: AbstractAgent) => {
-      try {
-        await ajora.connectAgent({
-          agent,
-          modelId: resolvedModelIdRef.current,
-        });
-      } catch (error) {
-        if (!cancelled) {
-          console.warn("Connect error", error);
-        }
-      }
-    };
     agent.threadId = resolvedThreadId;
-    connect(agent);
+    setFailure(null);
+    const connection = connectToLiveAnswer();
 
     return () => {
-      cancelled = true;
+      connection.ignore();
       // Detach the active run so the in-flight stream stops pushing events
       // into an agent we're about to swap out. `detachActiveRun` is the
       // ag-ui idiomatic way to cancel a running subscription without
@@ -319,6 +388,8 @@ export function AjoraChat({
         /* swallow: detach races are benign on unmount */
       });
     };
+    // NOTE: `connectToLiveAnswer` only depends on `agent` and `ajora`.
+    //
     // NOTE: resolvedModelId is intentionally excluded — it's read via ref.
     // Re-connecting on model change is wasteful (model only matters for
     // runAgent) and causes isRunning to stay true, blocking input.
@@ -330,12 +401,7 @@ export function AjoraChat({
     // on `ajora.agents` change, returning a new (real) agent instance. Adding
     // the raw getters here creates a duplicate trigger that races the connect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    resolvedThreadId,
-    agent,
-    ajora,
-    resolvedAgentId,
-  ]);
+  }, [resolvedThreadId, agent, ajora, resolvedAgentId]);
 
   // Per-thread draft persistence. Without this, the in-progress text in the
   // input is dropped when the user switches threads — surprising behavior
@@ -382,13 +448,15 @@ export function AjoraChat({
   const { onSendError } = props;
 
   const runCurrentAgent = useCallback(
-    async (onFailure?: () => void) => {
+    async (
+      onFailure?: (error: AjoraError) => ChatFailure["recovery"] | undefined,
+    ) => {
       const run = {};
       pendingRunsRef.current.add(run);
       setIsSending(true);
       // A server that fails partway sends RUN_ERROR and ends the stream
       // normally, so the run itself does not reject.
-      let runError: Error | undefined;
+      let runError: AjoraError | undefined;
       const errorSubscription = agent.subscribe({
         onRunErrorEvent: ({ event }) => {
           runError = toRunError(event);
@@ -397,19 +465,22 @@ export function AjoraChat({
       try {
         await ajora.runAgent({ agent, modelId: resolvedModelId });
         if (runError) throw runError;
-      } catch (err: any) {
+      } catch (cause) {
         if (!pendingRunsRef.current.has(run)) return;
-        console.error("AjoraChat: runAgent failed", err);
-        onFailure?.();
-        setError(parseAjoraError(err));
-        onSendError?.(err);
+        const error = AjoraError.from(cause);
+        if (error.kind === "aborted") return;
+        const recovery =
+          onFailure?.(error) ??
+          (error.kind === "interrupted" ? "resume" : "run");
+        setFailure({ error, recovery });
+        onSendError?.(error);
       } finally {
         errorSubscription.unsubscribe();
         pendingRunsRef.current.delete(run);
         setIsSending(pendingRunsRef.current.size > 0);
       }
     },
-    [agent, ajora, onSendError, resolvedModelId, parseAjoraError],
+    [agent, ajora, onSendError, resolvedModelId],
   );
 
   const activeThreadIdRef = useRef(resolvedThreadId);
@@ -421,7 +492,7 @@ export function AjoraChat({
       attachments?: FileAttachment[],
       restore?: () => boolean,
     ) => {
-      clearError();
+      clearFailure();
       // Clear the draft for the active thread on send so the input is
       // empty next time the user returns. AjoraChatInput already clears
       // its internal display value via our controlled `value=""`.
@@ -450,14 +521,15 @@ export function AjoraChat({
           restore?.()
         ) {
           agent.setMessages(agent.messages.filter((m) => m.id !== messageId));
-          setIsDraftRestored(true);
+          return "draft";
         }
+        return undefined;
       });
       runSubscription.unsubscribe();
     },
     [
       agent,
-      clearError,
+      clearFailure,
       runCurrentAgent,
       consumerControlsInput,
       resolvedThreadId,
@@ -466,7 +538,7 @@ export function AjoraChat({
 
   const handleSelectSuggestion = useCallback(
     async (suggestion: Suggestion) => {
-      clearError();
+      clearFailure();
       agent.addMessage({
         id: randomUUID(),
         role: "user",
@@ -475,7 +547,7 @@ export function AjoraChat({
 
       await runCurrentAgent();
     },
-    [agent, clearError, runCurrentAgent],
+    [agent, clearFailure, runCurrentAgent],
   );
 
   const stopCurrentRun = useCallback(() => {
@@ -494,7 +566,7 @@ export function AjoraChat({
 
   const handleRegenerate = useCallback(
     async (messageToRegenerate: { id: string }) => {
-      clearError();
+      clearFailure();
       const slice = computeRegenerateSlice(
         agent.messages,
         messageToRegenerate.id,
@@ -512,17 +584,46 @@ export function AjoraChat({
 
       await runCurrentAgent();
     },
-    [agent, clearError, runCurrentAgent],
+    [agent, clearFailure, runCurrentAgent],
   );
 
+  const recovery = failure?.recovery;
   const handleRetryError = useCallback(async () => {
-    clearError();
+    clearFailure();
+    const shownMessages = agent.messages;
+
+    if (recovery === "resume") {
+      // Asking again right away could do things twice that the agent did after
+      // the connection broke.
+      const threadId = agent.threadId;
+      const attempt = {};
+      pendingRunsRef.current.add(attempt);
+      setIsSending(true);
+      const result = await fetchMissedAnswer(ajora, agent, connectToLiveAnswer);
+      const isCurrent =
+        pendingRunsRef.current.delete(attempt) && agent.threadId === threadId;
+      setIsSending(pendingRunsRef.current.size > 0);
+      if (!isCurrent || result.isShown) return;
+      if (result.error) {
+        agent.setMessages(shownMessages);
+        setFailure({ error: result.error, recovery });
+        return;
+      }
+      if (agent.messages[agent.messages.length - 1]?.role !== "user") return;
+    }
+
     // Otherwise the model would continue the unfinished answer, or its provider
     // reject a conversation that ends with one.
-    const messages = dropFailedAnswer(agent.messages);
-    if (messages.length !== agent.messages.length) agent.setMessages(messages);
+    agent.setMessages(dropFailedAnswer(shownMessages));
     await runCurrentAgent();
-  }, [agent, clearError, runCurrentAgent]);
+  }, [
+    agent,
+    ajora,
+    clearFailure,
+    connectToLiveAnswer,
+    recovery,
+    runCurrentAgent,
+  ]);
 
   const handleMessageLongPress = useCallback((message: any) => {
     if (message.role === "user") {
@@ -555,7 +656,7 @@ export function AjoraChat({
       hasEarlierMessages: hasMoreHistory,
       onLoadEarlier: hasMoreHistory ? loadEarlierMessages : undefined,
       historyError,
-      onRetryHistory: reloadHistory,
+      onRetryHistory: retryHistory,
       threadId: resolvedThreadId,
       suggestions: controlledSuggestions ?? autoSuggestions,
       isSuggestionsLoading: isSuggestionsLoading && !controlledSuggestions,
@@ -568,8 +669,10 @@ export function AjoraChat({
       textRenderer,
       userTextRenderer,
       assistantTextRenderer,
-      error,
-      onRetryError: isDraftRestored ? undefined : handleRetryError,
+      error: failure?.error,
+      isDraftRestored: failure?.recovery === "draft",
+      onRetryError:
+        failure?.recovery === "draft" ? undefined : handleRetryError,
     },
     {
       ...restProps,
@@ -621,7 +724,7 @@ export function AjoraChat({
   // changes. Previously this used `JSON.stringify(agent.messages)` as the
   // memo dep, which is O(n * avgContentLength) on every render and turned
   // into a hot path as conversations grew (dropping frames during streaming
-  // and contributing to the "stuck / crash" symptom in magnus.tsx).
+  // and contributing to the "stuck / crash" symptom).
   //
   // Just allocate a fresh array every render instead. The spread is O(n)
   // with a tiny constant factor (pointer copies) and React's VDOM diff on
@@ -638,30 +741,72 @@ export function AjoraChat({
   const RenderedChatView = renderSlot(chatView, AjoraChatView, finalProps);
 
   return (
-    <AjoraChatErrorBoundary>
-      <AjoraChatConfigurationProvider
-        agentId={resolvedAgentId}
-        threadId={resolvedThreadId}
-        labels={labels}
-        isModalDefaultOpen={isModalDefaultOpen}
-        textSelectable={textSelectable}
+    <AjoraChatConfigurationProvider
+      agentId={resolvedAgentId}
+      threadId={resolvedThreadId}
+      labels={labels}
+      isModalDefaultOpen={isModalDefaultOpen}
+      textSelectable={textSelectable}
+      describeError={describeError}
+    >
+      <ChatSheetProvider
+        sheet={
+          <UserMessageActionSheet
+            ref={userMessageSheetRef}
+            message={selectedUserMessage}
+            onRegenerate={handleActionRegenerate}
+            onCopy={handleCopyMessage}
+          />
+        }
       >
-        <ChatSheetProvider
-          sheet={
-            <UserMessageActionSheet
-              ref={userMessageSheetRef}
-              message={selectedUserMessage}
-              onRegenerate={handleActionRegenerate}
-              onCopy={handleCopyMessage}
-            />
-          }
-        >
-          {RenderedChatView}
-        </ChatSheetProvider>
-      </AjoraChatConfigurationProvider>
-    </AjoraChatErrorBoundary>
+        {RenderedChatView}
+      </ChatSheetProvider>
+    </AjoraChatConfigurationProvider>
   );
 }
+
+interface ConnectionResult {
+  error?: AjoraError;
+  /** The user sees why it failed already. */
+  isShown: boolean;
+}
+
+/**
+ * After a broken connection: load what the server has saved since, and join the
+ * answer if it is still being written. The result has an error if the server
+ * could not be reached, so that it is unknown whether there is an answer.
+ */
+async function fetchMissedAnswer(
+  ajora: AjoraCoreReact,
+  agent: AbstractAgent,
+  connect: () => { done: Promise<ConnectionResult> },
+): Promise<ConnectionResult> {
+  const isInconclusive = ({ kind }: AjoraError) =>
+    kind === "network" || kind === "interrupted";
+
+  // The server sends the whole answer again. Merged into the part that arrived,
+  // it would show up twice.
+  agent.setMessages(untilLastQuestion(agent.messages));
+  try {
+    await ajora.loadHistory({ agent, threadId: agent.threadId });
+  } catch (cause) {
+    const error = AjoraError.from(cause);
+    // Anything else means that the server keeps no history.
+    if (isInconclusive(error)) return { error, isShown: false };
+  }
+  const { error, isShown } = await connect().done;
+  return {
+    error: error && isInconclusive(error) ? error : undefined,
+    isShown,
+  };
+}
+
+const styles = StyleSheet.create({
+  crashed: {
+    flex: 1,
+    justifyContent: "center",
+  },
+});
 
 export namespace AjoraChat {
   export const View = AjoraChatView;

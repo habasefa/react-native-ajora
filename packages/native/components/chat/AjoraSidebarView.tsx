@@ -55,6 +55,7 @@ export function CollapsedInputBar({
       onPress={onPress}
       style={styles.collapsedBar}
       accessibilityRole="button"
+      accessibilityLabel={placeholder ?? "Ask a question..."}
       accessibilityHint="Tap to open chat"
     >
       <View
@@ -80,7 +81,7 @@ export function CollapsedInputBar({
             { backgroundColor: theme.colors.primary },
           ]}
         >
-          <Ionicons name="arrow-up" size={18} color="#fff" />
+          <Ionicons name="arrow-up" size={18} color={theme.colors.onPrimary} />
         </View>
       </View>
     </Pressable>
@@ -199,6 +200,8 @@ export function AjoraSidebarView({
         importantForAccessibility={isOpen ? "auto" : "no-hide-descendants"}
       >
         <BottomSheet
+          // Otherwise screen readers see one element instead of the content.
+          accessible={false}
           ref={bottomSheetRef}
           // `index` is reactive in @gorhom/bottom-sheet: changing it snaps the
           // sheet, and — unlike the imperative `snapToIndex` below — the
@@ -221,21 +224,27 @@ export function AjoraSidebarView({
           handleIndicatorStyle={{ backgroundColor: theme.colors.border }}
           backgroundStyle={[
             styles.sheetBackground,
-            { backgroundColor: theme.colors.surface },
+            // Same as the chat inside it.
+            { backgroundColor: theme.colors.background },
           ]}
           keyboardBehavior="interactive"
           keyboardBlurBehavior="restore"
           android_keyboardInputMode="adjustResize"
           style={style}
         >
-          <View style={styles.expandedContainer}>
-            {headerElement}
-            <View style={styles.chatContainer}>
-              <AjoraChatView
-                {...props}
-                scrollView={scrollViewSlot as AjoraChatViewProps["scrollView"]}
-                style={styles.chatView}
-              />
+          {/* The sheet is laid out before its height is known. In the normal
+              flow, the chat would then take the height of its messages, and
+              Yoga keeps that height, with the composer off the screen. */}
+          <View style={styles.sheetContent}>
+            <View style={StyleSheet.absoluteFill}>
+              {headerElement}
+              <View style={styles.chatContainer}>
+                <AjoraChatView
+                  {...props}
+                  scrollView={scrollViewSlot as AjoraChatViewProps["scrollView"]}
+                  style={styles.chatView}
+                />
+              </View>
             </View>
           </View>
         </BottomSheet>
@@ -281,7 +290,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 22,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   collapsedPlaceholder: {
     flex: 1,
@@ -295,7 +304,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginLeft: 8,
   },
-  expandedContainer: {
+  sheetContent: {
     flex: 1,
   },
   chatContainer: {

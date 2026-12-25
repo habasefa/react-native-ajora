@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_AGENT_ID } from "../../shared";
+import { AjoraError, DEFAULT_AGENT_ID } from "../../shared";
 import type {
   ThreadRecord,
   ListThreadsResponse,
@@ -27,7 +27,7 @@ export interface UseThreadsResult {
   /** Whether older threads exist beyond the last loaded page. */
   hasMore: boolean;
   /** Last error encountered. */
-  error: Error | null;
+  error: AjoraError | null;
   /** Fetch the next page of threads and append them. */
   loadMore: () => Promise<void>;
   /** Re-fetch from the beginning. Useful after creating a thread. */
@@ -53,7 +53,7 @@ export function useThreads({
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<AjoraError | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const ajoraRef = useRef(ajora);
@@ -109,7 +109,7 @@ export function useThreads({
       setCursor(response.nextCursor);
       setHasMore(response.hasMore);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)));
+      setError(AjoraError.from(err));
       setThreads([]);
       setCursor(null);
       setHasMore(false);
@@ -139,7 +139,7 @@ export function useThreads({
       setCursor(response.nextCursor);
       setHasMore(response.hasMore);
     } catch (err) {
-      setError(err instanceof Error ? err : new Error(String(err)));
+      setError(AjoraError.from(err));
     } finally {
       setIsLoadingMore(false);
     }

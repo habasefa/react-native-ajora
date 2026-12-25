@@ -18,6 +18,8 @@ import {
   lightTheme,
   darkTheme,
 } from "../AjoraThemeProvider";
+import { themePresets } from "../../themes";
+import { contrastRatio } from "../../lib/color";
 
 describe("AjoraThemeProvider", () => {
   describe("Default theme", () => {
@@ -212,5 +214,49 @@ describe("AjoraThemeProvider", () => {
         expect(typeof lightTheme.shadows[preset].elevation).toBe("number");
       }
     });
+  });
+});
+
+describe("contrast", () => {
+  const TEXT_PAIRS = [
+    ["text", "background"],
+    ["text", "surface"],
+    ["textSecondary", "background"],
+    ["textSecondary", "surface"],
+    ["placeholder", "inputBackground"],
+    ["userBubbleText", "userBubble"],
+    ["assistantBubbleText", "background"],
+    ["error", "background"],
+    ["error", "errorBackground"],
+    ["itemSelectedText", "itemSelected"],
+  ] as const;
+
+  it.each([
+    ["light", lightTheme],
+    ["dark", darkTheme],
+    ["neutral", themePresets.neutral],
+    ["neutralDark", themePresets.neutralDark],
+  ])("%s meets WCAG AA", (_name, { colors }) => {
+    for (const [text, background] of TEXT_PAIRS) {
+      expect(
+        contrastRatio(colors[text], colors[background]),
+        `${text} on ${background}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+    // Icons and large controls need 3:1.
+    expect(
+      contrastRatio(colors.onPrimary, colors.primary),
+    ).toBeGreaterThanOrEqual(3);
+  });
+
+  it("keeps icons readable on a customized primary color", () => {
+    const onPrimary = (primary: string) =>
+      createAjoraTheme({ colors: { primary } }).colors.onPrimary;
+    expect(onPrimary("#FFEB3B")).toBe("#141413");
+    expect(onPrimary("#1A237E")).toBe("#FFFFFF");
+    expect(
+      createAjoraTheme({ colors: { primary: "#FFEB3B", onPrimary: "#123456" } })
+        .colors.onPrimary,
+    ).toBe("#123456");
   });
 });

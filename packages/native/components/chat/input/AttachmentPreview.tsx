@@ -107,14 +107,15 @@ export const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({
               >
                 <ActivityIndicator
                   size="small"
-                  color={colors.background}
+                  // On the dark scrim, whatever the theme.
+                  color="#FFFFFF"
                   accessibilityLabel="Uploading attachment"
                 />
                 {attachment.uploadProgress !== undefined && (
                   <Text
                     style={{
-                      color: colors.background,
-                      fontSize: 10,
+                      color: "#FFFFFF",
+                      fontSize: 11,
                       marginTop: 4,
                       fontWeight: "600",
                     }}
@@ -166,12 +167,15 @@ export const AttachmentPreview: React.FC<AttachmentPreviewProps> = ({
             onPress={() => onRemove(attachment.id)}
             style={({ pressed }) => [
               styles.removeButton,
-              { backgroundColor: colors.inputBackground },
+              {
+                backgroundColor: colors.inputBackground,
+                borderColor: colors.border,
+              },
               pressed && { opacity: 0.7, transform: [{ scale: 0.9 }] },
             ]}
             accessibilityLabel="Remove attachment"
             accessibilityRole="button"
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={11}
           >
             <Ionicons name="close" size={14} color={colors.text} />
           </Pressable>
@@ -224,8 +228,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(0,0,0,0.1)",
+    borderWidth: StyleSheet.hairlineWidth,
     ...Platform.select({
       ios: {
         shadowColor: "#000",

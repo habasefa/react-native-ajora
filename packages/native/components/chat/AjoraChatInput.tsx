@@ -1,6 +1,7 @@
 import React, {
   forwardRef,
   useCallback,
+  useContext,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -36,8 +37,10 @@ import {
 } from "../sheets/AttachmentSheet";
 import { AgentPickerSheet, type AgentOption } from "../sheets/AgentPickerSheet";
 import { ModelsSheet, type ModelOption } from "../sheets/ModelsSheet";
+import { ComposerFooterContext } from "./chat-layout";
 import { AgentSelector } from "./input/AgentSelector";
 import { AttachmentPreview } from "./input/AttachmentPreview";
+import { ComposerNotice, describeRejections } from "./input/ComposerNotice";
 import {
   AjoraChatIconButton,
   BUTTON_SIZE,
@@ -63,7 +66,8 @@ export type { AjoraChatTextInputProps } from "./input/TextInput";
 
 const INPUT_MIN_HEIGHT = 42;
 const INPUT_MAX_HEIGHT = 120;
-const INPUT_PADDING_HORIZONTAL = 16;
+const INPUT_PADDING_HORIZONTAL = 14;
+const DISCLAIMER_MARGIN = 8;
 const MODEL_NAME_MAX_CHARS = 18;
 
 const truncateModelName = (name: string): string =>
@@ -175,7 +179,8 @@ const AjoraChatInputComponent = forwardRef<
       text: globalTheme.colors.text,
       placeholder: globalTheme.colors.placeholder, // Ensure placeholder defined in global map
       primary: globalTheme.colors.primary,
-      secondary: globalTheme.colors.surface, // Map surface to secondary (often button backgrounds)
+      onPrimary: globalTheme.colors.onPrimary,
+      secondary: globalTheme.colors.itemSelected,
       accent: globalTheme.colors.primaryVariant,
       iconDefault: globalTheme.colors.iconDefault,
       iconActive: globalTheme.colors.iconActive,
@@ -195,6 +200,12 @@ const AjoraChatInputComponent = forwardRef<
     attachmentLimits,
     attachmentsEnabled,
   } = useAjora();
+
+  const reportFooterHeight = useContext(ComposerFooterContext);
+  const hasFooter = disclaimerPlacement === "input";
+  useEffect(() => {
+    if (!hasFooter) reportFooterHeight?.(0);
+  }, [hasFooter, reportFooterHeight]);
 
   const uploader = useAttachmentUploader({
     uploadAttachment,
@@ -343,6 +354,7 @@ const AjoraChatInputComponent = forwardRef<
 
   const handleSend = useCallback(() => {
     if (!canSend) return;
+    setNotice(null);
 
     const trimmedValue = resolvedValue.trim();
     // Snapshot attachments BEFORE clearing — clear() aborts in-flight uploads
@@ -362,10 +374,8 @@ const AjoraChatInputComponent = forwardRef<
     onSubmitMessage?.(trimmedValue, toSend, restore);
     clearInputValue();
     uploader.clear();
-
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-    });
+    // Makes room for the answer.
+    Keyboard.dismiss();
   }, [
     canSend,
     resolvedValue,
@@ -380,13 +390,11 @@ const AjoraChatInputComponent = forwardRef<
 
   const handleSubmitEditing = useCallback(
     (_event: NativeSyntheticEvent<TextInputSubmitEditingEventData>) => {
-      if (isProcessing) {
-        handleStop();
-      } else {
-        handleSend();
-      }
+      // The next message can be written while the answer arrives, but Return must
+      // not stop it.
+      if (!isProcessing) handleSend();
     },
-    [isProcessing, handleSend, handleStop],
+    [isProcessing, handleSend],
   );
 
   // ========================================================================
@@ -402,8 +410,8 @@ const AjoraChatInputComponent = forwardRef<
 
   const handleOpenAgentPickerSheet = useCallback(() => {
     Keyboard.dismiss();
-    agentPickerSheetRef.current?.present();
-    onSettingsPress?.();
+    if (onSettingsPress) onSettingsPress();
+    else agentPickerSheetRef.current?.present();
   }, [onSettingsPress]);
 
   const handleOpenModelsSheet = useCallback(() => {
@@ -411,18 +419,23 @@ const AjoraChatInputComponent = forwardRef<
     modelsSheetRef.current?.present();
   }, []);
 
+  const [notice, setNotice] = useState<string | null>(null);
+  const dismissNotice = useCallback(() => setNotice(null), []);
+
   const handleAttachmentSelect = useCallback(
     async (type: AttachmentType) => {
       onAttachmentSelect?.(type);
       attachmentSheetRef.current?.close();
+      setNotice(null);
 
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result = await handleAttachmentSelection(type as any);
 
         if (!result.success) {
-          if (result.error) {
-            console.error("Attachment selection failed:", result.error);
+          if (!result.isDismissed) {
+            console.warn("Attachment selection failed:", result.error);
+            setNotice(labels.attachmentSelectionError);
           }
           return;
         }
@@ -434,13 +447,15 @@ const AjoraChatInputComponent = forwardRef<
 
         const { rejected } = uploader.add(files);
         if (rejected.length > 0) {
-          onAttachmentRejected?.(rejected);
+          if (onAttachmentRejected) onAttachmentRejected(rejected);
+          else setNotice(describeRejections(rejected, labels));
         }
       } catch (error) {
-        console.error("Attachment selection failed:", error);
+        console.warn("Attachment selection failed:", error);
+        setNotice(labels.attachmentSelectionError);
       }
     },
-    [onAttachmentSelect, onAttachmentRejected, uploader],
+    [onAttachmentSelect, onAttachmentRejected, uploader, labels],
   );
 
   const handleAgentSelect = useCallback(
@@ -502,7 +517,6 @@ const AjoraChatInputComponent = forwardRef<
       value={resolvedValue}
       onChangeText={handleChangeText}
       onSubmitEditing={handleSubmitEditing}
-      editable={!isRunning && mode !== "processing"}
       autoFocus={autoFocus}
       onFocus={() => setIsFocused(true)}
       onBlur={() => setIsFocused(false)}
@@ -561,9 +575,9 @@ const AjoraChatInputComponent = forwardRef<
   const agentSelectorElement = (
     <Pressable
       onPress={handleOpenModelsSheet}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.agentSelector,
-        { borderColor: colors.border },
         pressed && styles.buttonPressed,
       ]}
       testID={`${testID}-agent-selector`}
@@ -573,7 +587,7 @@ const AjoraChatInputComponent = forwardRef<
     >
       {customIcon(icons?.model, 14, colors.iconActive)}
       <Text
-        style={[styles.agentSelectorText, { color: colors.text }]}
+        style={[styles.agentSelectorText, { color: colors.iconDefault }]}
         numberOfLines={1}
       >
         {truncateModelName(selectedModel?.name ?? "Select Model")}
@@ -597,11 +611,12 @@ const AjoraChatInputComponent = forwardRef<
     </AjoraChatIconButton>
   );
 
-  const sendIconColor = canSend ? colors.background : colors.iconDefault;
+  const sendIconColor = canSend ? colors.onPrimary : colors.iconDefault;
   const sendButtonElement = customSendButton ?? (
     <Pressable
       onPress={handleSend}
       disabled={!canSend}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.circleButton,
         { backgroundColor: canSend ? colors.primary : colors.secondary },
@@ -622,9 +637,10 @@ const AjoraChatInputComponent = forwardRef<
     <Pressable
       onPress={handleStop}
       disabled={!canStop}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.circleButton,
-        { backgroundColor: colors.secondary },
+        { backgroundColor: colors.text },
         pressed && canStop && styles.buttonPressed,
       ]}
       testID={`${testID}-stop-button`}
@@ -632,8 +648,8 @@ const AjoraChatInputComponent = forwardRef<
       accessibilityLabel="Stop processing"
       accessibilityState={{ disabled: !canStop }}
     >
-      {customIcon(icons?.stop, 16, colors.iconDefault) ?? (
-        <Ionicons name="stop" size={16} color={colors.iconDefault} />
+      {customIcon(icons?.stop, 14, colors.background) ?? (
+        <Ionicons name="stop" size={14} color={colors.background} />
       )}
     </Pressable>
   );
@@ -677,7 +693,7 @@ const AjoraChatInputComponent = forwardRef<
   }
 
   // ========================================================================
-  // Default Render (Gemini-inspired layout)
+  // Default Render
   // ========================================================================
 
   return (
@@ -688,6 +704,13 @@ const AjoraChatInputComponent = forwardRef<
         accessibilityRole="none"
         accessibilityLabel="Chat input area"
       >
+        {notice ? (
+          <ComposerNotice
+            text={notice}
+            onDismiss={dismissNotice}
+            dismissLabel={labels.errorDismiss}
+          />
+        ) : null}
         {/* Children keep their positions in both shapes: a remounted text
             input would lose the focus. */}
         <Animated.View
@@ -741,8 +764,15 @@ const AjoraChatInputComponent = forwardRef<
         </Animated.View>
 
         {/* Disclaimer Text */}
-        {disclaimerPlacement === "input" && (
-          <Text style={[styles.disclaimerText, { color: colors.placeholder }]}>
+        {hasFooter && (
+          <Text
+            style={[styles.disclaimerText, { color: colors.placeholder }]}
+            onLayout={({ nativeEvent }) =>
+              reportFooterHeight?.(
+                nativeEvent.layout.height + DISCLAIMER_MARGIN,
+              )
+            }
+          >
             {labels.chatDisclaimerText}
           </Text>
         )}
@@ -816,11 +846,16 @@ const styles = StyleSheet.create({
   },
   inputWrapper: {
     width: "100%",
-    borderRadius: 32,
+    borderRadius: 24,
     paddingHorizontal: INPUT_PADDING_HORIZONTAL,
-    paddingTop: 14,
+    paddingTop: 12,
     paddingBottom: 10,
-    borderWidth: 1.5,
+    borderWidth: StyleSheet.hairlineWidth,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 12,
+    elevation: 2,
   },
   inputRow: {
     width: "100%",
@@ -884,11 +919,9 @@ const styles = StyleSheet.create({
   agentSelector: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 6,
+    minHeight: BUTTON_SIZE,
+    paddingHorizontal: 8,
+    gap: 4,
   },
   agentSelectorText: {
     fontSize: 14,
@@ -896,9 +929,8 @@ const styles = StyleSheet.create({
   },
   disclaimerText: {
     fontSize: 12,
-    marginTop: 8,
+    marginTop: DISCLAIMER_MARGIN,
     textAlign: "center",
-    opacity: 0.7,
     paddingHorizontal: 16,
   },
 });

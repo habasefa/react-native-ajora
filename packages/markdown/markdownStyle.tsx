@@ -21,6 +21,8 @@ export interface MarkdownTheme {
   fontSize: number;
   /** Base line height for body text */
   lineHeight: number;
+  /** Font of everything but code. Defaults to the system font. */
+  fontFamily?: string;
 }
 
 /** Sensible default for when no theme is provided (visible on any background). */
@@ -44,18 +46,18 @@ export const DEFAULT_MARKDOWN_THEME: MarkdownTheme = {
 // ---------------------------------------------------------------------------
 
 export interface MarkdownStyle {
-  h1?: { fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
-  h2?: { fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
-  h3?: { fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
-  h4?: { fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
-  h5?: { fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
-  h6?: { fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
-  paragraph?: { fontSize?: number; color?: string; marginTop?: number; marginBottom?: number; lineHeight?: number };
+  h1?: { fontFamily?: string; fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
+  h2?: { fontFamily?: string; fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
+  h3?: { fontFamily?: string; fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
+  h4?: { fontFamily?: string; fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
+  h5?: { fontFamily?: string; fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
+  h6?: { fontFamily?: string; fontSize?: number; fontWeight?: string; color?: string; marginTop?: number; marginBottom?: number };
+  paragraph?: { fontFamily?: string; fontSize?: number; color?: string; marginTop?: number; marginBottom?: number; lineHeight?: number };
   strong?: { fontWeight?: string; color?: string };
   emphasis?: { fontStyle?: string; color?: string };
   strikethrough?: { color?: string };
-  blockquote?: { borderColor?: string; borderWidth?: number; backgroundColor?: string; color?: string };
-  list?: { bulletColor?: string; markerColor?: string; gapWidth?: number; marginLeft?: number; color?: string };
+  blockquote?: { fontFamily?: string; borderColor?: string; borderWidth?: number; backgroundColor?: string; color?: string };
+  list?: { fontFamily?: string; fontSize?: number; lineHeight?: number; bulletColor?: string; markerColor?: string; gapWidth?: number; marginLeft?: number; color?: string };
   inlineCode?: { fontFamily?: string; fontSize?: number; color?: string; backgroundColor?: string; borderColor?: string };
   codeBlock?: {
     fontFamily?: string;
@@ -86,7 +88,7 @@ export interface MarkdownStyle {
 }
 
 const monoFont = Platform.select({
-  ios: "Courier",
+  ios: "Menlo",
   android: "monospace",
   default: "monospace",
 });
@@ -100,22 +102,23 @@ export function createMarkdownStyles(
   overrides: Partial<MarkdownStyle> = {},
 ): MarkdownStyle {
   const { textColor, mutedColor, codeBg, borderColor, linkColor, fontSize, lineHeight } = theme;
+  const font = theme.fontFamily ? { fontFamily: theme.fontFamily } : {};
 
   const base: MarkdownStyle = {
-    h1: { fontSize: fontSize * 2, fontWeight: "bold", color: textColor },
-    h2: { fontSize: fontSize * 1.5, fontWeight: "bold", color: textColor },
-    h3: { fontSize: fontSize * 1.125, fontWeight: "bold", color: textColor },
-    h4: { fontSize, fontWeight: "bold", color: textColor },
-    h5: { fontSize: fontSize * 0.8125, fontWeight: "bold", color: textColor },
-    h6: { fontSize: fontSize * 0.6875, fontWeight: "bold", color: textColor },
-    paragraph: { fontSize, color: textColor, lineHeight, marginTop: 10, marginBottom: 10 },
+    h1: { ...font, fontSize: fontSize * 1.375, fontWeight: "bold", color: textColor },
+    h2: { ...font, fontSize: fontSize * 1.25, fontWeight: "bold", color: textColor },
+    h3: { ...font, fontSize: fontSize * 1.125, fontWeight: "bold", color: textColor },
+    h4: { ...font, fontSize, fontWeight: "bold", color: textColor },
+    h5: { ...font, fontSize, fontWeight: "bold", color: textColor },
+    h6: { ...font, fontSize: fontSize * 0.9375, fontWeight: "bold", color: textColor },
+    paragraph: { ...font, fontSize, color: textColor, lineHeight, marginTop: 10, marginBottom: 10 },
     strong: { fontWeight: "bold", color: textColor },
     emphasis: { fontStyle: "italic", color: textColor },
     strikethrough: { color: mutedColor },
-    blockquote: { borderColor, borderWidth: 4, color: mutedColor },
-    list: { marginLeft: 10, bulletColor: mutedColor, markerColor: mutedColor, color: textColor },
+    blockquote: { ...font, borderColor, borderWidth: 3, color: mutedColor },
+    list: { ...font, fontSize, lineHeight, marginLeft: 10, bulletColor: mutedColor, markerColor: mutedColor, color: textColor },
     inlineCode: { fontFamily: monoFont, color: textColor, backgroundColor: codeBg, borderColor },
-    codeBlock: { fontFamily: monoFont, color: textColor, backgroundColor: codeBg, borderColor, borderRadius: 4, padding: 10 },
+    codeBlock: { fontFamily: monoFont, color: textColor, backgroundColor: codeBg, borderColor, borderRadius: 8, borderWidth: 1, fontSize: fontSize * 0.875, padding: 12 },
     link: { color: linkColor, underline: true },
     table: { borderColor },
     thematicBreak: { color: borderColor, height: 1 },

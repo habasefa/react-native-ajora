@@ -20,7 +20,10 @@ import {
 </AjoraProvider>;
 ```
 
-Available presets are `light`, `dark`, `gemini`, `chatgpt`, and `claude`.
+Available presets are `light`, `dark`, `gemini`, `chatgpt`, `claude`,
+`claudeDark`, `neutral`, and `neutralDark`. The default theme has warm colors, one
+clay accent, and a serif font for answers. `neutral` and `neutralDark` are the
+black and white defaults of versions before 0.2.
 
 Use `darkMode` with a partial theme to start from Ajora's default dark colors:
 
@@ -72,10 +75,16 @@ them. A missing family can cause text to disappear or fall back unexpectedly.
 | Token group    | Controls                                                                |
 | -------------- | ----------------------------------------------------------------------- |
 | `colors`       | Backgrounds, surfaces, text, borders, status, bubbles, input, and icons |
-| `typography`   | Regular, medium, and bold font families; sizes; line heights            |
+| `typography`   | Font families, `reading` for answers and titles; sizes; line heights    |
 | `spacing`      | Shared `xs` through `xxl` spacing scale                                 |
 | `borderRadius` | Shared `none` through `full` radii                                      |
 | `shadows`      | `none`, `sm`, `md`, and `lg` shadow presets                             |
+
+Text on `primary` uses `onPrimary`. When you set only `primary`, Ajora picks black
+or white, whichever is readable. Errors use `error` on `errorBackground`.
+
+To use the system font for answers, set `typography.reading` to the same family as
+`typography.regular`.
 
 Read tokens in custom components instead of hard-coding defaults:
 

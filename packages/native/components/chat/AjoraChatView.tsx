@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import {
   View,
   StyleProp,
@@ -6,9 +6,17 @@ import {
   StyleSheet,
   Pressable,
   ActivityIndicator,
+  Keyboard,
+  Platform,
+  StatusBar,
   Text,
+  useWindowDimensions,
 } from "react-native";
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useDerivedValue,
+  useSharedValue,
+} from "react-native-reanimated";
 import {
   KeyboardProvider,
   useReanimatedKeyboardAnimation,
@@ -31,6 +39,11 @@ import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
 import AjoraChatEmptyState from "./AjoraChatEmptyState";
 import AjoraChatLoadingState from "./AjoraChatLoadingState";
 import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
+import {
+  ComposerFooterContext,
+  InModalContext,
+  KeyboardProgressContext,
+} from "./chat-layout";
 import { SheetHost } from "../sheets/SheetHost";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import {
@@ -63,7 +76,10 @@ export type AjoraChatViewProps = WithSlots<
     /** Whether the conversation is being loaded. */
     isLoading?: boolean;
     inputProps?: Partial<Omit<AjoraChatInputProps, "children">>;
-    error?: string | null;
+    /** What failed. A plain string is shown as it is. */
+    error?: Error | string | null;
+    /** The failed message went back to the composer. */
+    isDraftRestored?: boolean;
     /** Callback to retry the agent run upon an error */
     onRetryError?: () => void;
     /** Whether to show the thinking indicator when isRunning is true */
@@ -119,6 +135,11 @@ export type AjoraChatViewProps = WithSlots<
   }
 >;
 
+const CHAT_PADDING_BOTTOM = 12;
+const COMPOSER_MARGIN_BOTTOM = 8;
+/** Between the composer and an open keyboard. */
+const KEYBOARD_GAP = 8;
+
 // ============================================================================
 // Inner Component (with keyboard animation)
 // ============================================================================
@@ -142,6 +163,7 @@ function AjoraChatViewInner({
   isRunning = false,
   isLoading = false,
   error,
+  isDraftRestored = false,
   showThinkingIndicator = true,
   showEmptyState = true,
   showLoadingState = true,
@@ -188,13 +210,66 @@ function AjoraChatViewInner({
 
   // Keyboard animation using react-native-keyboard-controller
   const keyboard = useReanimatedKeyboardAnimation();
+  const { height: windowHeight } = useWindowDimensions();
+  const containerRef = useRef<View>(null);
+  const isInModal = React.useContext(InModalContext);
+  // What the keyboard may cover: safe area, tab bar, margins and disclaimer.
+  const spaceBelowChat = useSharedValue(0);
+  const composerFooterHeight = useSharedValue(0);
+  const measureSpaceBelow = useCallback(() => {
+    const update = (top: number, height: number) => {
+      spaceBelowChat.value = Math.max(0, windowHeight - (top + height));
+    };
+    if (Platform.OS === "android" && isInModal) {
+      containerRef.current?.measure((_x, _y, _width, height, _pageX, pageY) =>
+        update(pageY, height),
+      );
+    } else if (Platform.OS === "android") {
+      // Counted from below the status bar, while the window includes it.
+      containerRef.current?.measureInWindow((_x, y, _width, height) =>
+        update(y + (StatusBar.currentHeight ?? 0), height),
+      );
+    } else {
+      containerRef.current?.measureInWindow((_x, y, _width, height) =>
+        update(y, height),
+      );
+    }
+  }, [isInModal, spaceBelowChat, windowHeight]);
+  const setComposerFooterHeight = useCallback(
+    (height: number) => {
+      composerFooterHeight.value = height;
+    },
+    [composerFooterHeight],
+  );
+  // The chat can have moved since its layout, for example inside a sheet.
+  useEffect(() => {
+    const subscription = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      measureSpaceBelow,
+    );
+    return () => subscription.remove();
+  }, [measureSpaceBelow]);
 
-  // Animated style that translates content up when keyboard appears
+  const chatOffset = useDerivedValue(() => {
+    const covered =
+      spaceBelowChat.value +
+      composerFooterHeight.value +
+      CHAT_PADDING_BOTTOM +
+      COMPOSER_MARGIN_BOTTOM -
+      KEYBOARD_GAP;
+    return Math.min(
+      0,
+      keyboard.height.value + covered * keyboard.progress.value,
+    );
+  }, [keyboard, spaceBelowChat, composerFooterHeight]);
   const keyboardAnimatedStyle = useAnimatedStyle(
-    () => ({
-      transform: [{ translateY: keyboard.height.value }],
-    }),
-    [keyboard],
+    () => ({ transform: [{ translateY: chatOffset.value }] }),
+    [chatOffset],
+  );
+  // The greeting stays where it is, or its title would leave the screen.
+  const emptyStateAnimatedStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateY: -chatOffset.value }] }),
+    [chatOffset],
   );
 
   // Determine if chat is empty (no messages)
@@ -236,18 +311,19 @@ function AjoraChatViewInner({
   // Render loading state
   const BoundLoadingState = shouldShowLoading
     ? renderSlot(loadingState, AjoraChatLoadingState, {
-        type: "connecting",
+        type: "loading",
+        layout: "skeleton",
       })
     : null;
 
   // Render history error card (centered when empty, banner when not).
-  // Normalize Error → string since AjoraChatErrorMessage accepts
-  // `string | AjoraChatError` but useHistory returns raw Error objects.
-  const historyErrorMessage =
-    historyError instanceof Error ? historyError.message : historyError ?? "";
+  const chatConfig = useAjoraChatConfiguration();
+  const labels = chatConfig?.labels ?? AjoraChatDefaultLabels;
   const historyErrorNode = hasHistoryError
     ? renderSlot(errorMessage, AjoraChatErrorMessage, {
-        message: historyErrorMessage,
+        error: historyError,
+        variant: isEmpty ? ("page" as const) : ("banner" as const),
+        title: labels.errorHistoryTitle,
         onRetry: onRetryHistory,
       })
     : null;
@@ -281,6 +357,8 @@ function AjoraChatViewInner({
       messageViewProps.assistantTextRenderer ?? assistantTextRenderer,
     assistantMessage: messageViewProps.assistantMessage,
     userMessage: messageViewProps.userMessage,
+    // A message that went back to the composer leaves complete answers behind.
+    isLastAnswerCutOff: !!error && !isDraftRestored,
   });
 
   // The last message decides whether the thinking indicator shows.
@@ -302,7 +380,6 @@ function AjoraChatViewInner({
   // surface streaming title + last reasoning line. agentId comes from the
   // configuration provider so this view doesn't need a new prop; if no
   // provider wraps the view, useLiveThinking falls back to DEFAULT_AGENT_ID.
-  const chatConfig = useAjoraChatConfiguration();
   const liveThinking = useLiveThinking({ agentId: chatConfig?.agentId });
   const BoundThinkingIndicator = shouldShowThinking
     ? renderSlot(
@@ -324,7 +401,8 @@ function AjoraChatViewInner({
         messageViewProps.errorMessage ?? errorMessage,
         AjoraChatErrorMessage,
         {
-          message: error,
+          error,
+          prefix: isDraftRestored ? labels.errorNotSent : undefined,
           onRetry: onRetryError,
         },
       )
@@ -357,9 +435,10 @@ function AjoraChatViewInner({
   // Suppress the footer suggestion view while the consumer agent is streaming.
   // Otherwise stale `before-first-message` suggestions (which only clear at the
   // end of a run via reloadSuggestions) leak into the post-send render as a
-  // horizontal pill row at the bottom of the sidebar.
+  // horizontal pill row at the bottom of the sidebar. Next to an error they
+  // would compete with its retry.
   const shouldRenderSuggestions =
-    !isRunning && (hasSuggestions || isSuggestionsLoading);
+    !isRunning && !error && (hasSuggestions || isSuggestionsLoading);
 
   // Note: AjoraChatSuggestionView expects an array of suggestions
   const BoundSuggestionView = shouldRenderSuggestions
@@ -402,13 +481,13 @@ function AjoraChatViewInner({
         },
       ]}
       accessibilityRole="button"
-      accessibilityLabel="Load earlier messages"
+      accessibilityLabel={labels.chatLoadEarlierLabel}
     >
       {isLoadingEarlier ? (
         <ActivityIndicator size="small" color={theme.colors.iconDefault} />
       ) : (
         <Text style={[styles.loadEarlierText, { color: theme.colors.text }]}>
-          Load earlier messages
+          {labels.chatLoadEarlierLabel}
         </Text>
       )}
     </Pressable>
@@ -454,7 +533,7 @@ function AjoraChatViewInner({
         <Text
           style={[styles.disclaimer, { color: theme.colors.placeholder }]}
         >
-          {(chatConfig?.labels ?? AjoraChatDefaultLabels).chatDisclaimerText}
+          {labels.chatDisclaimerText}
         </Text>
       ) : null}
     </>
@@ -490,6 +569,8 @@ function AjoraChatViewInner({
 
   return (
     <View
+      ref={containerRef}
+      onLayout={measureSpaceBelow}
       style={[
         styles.container,
         { backgroundColor: theme.colors.background },
@@ -506,7 +587,13 @@ function AjoraChatViewInner({
           // Wrapper must not use alignItems: "center" — would collapse
           // children that rely on width: "100%" to their intrinsic width.
           <View style={styles.emptyStateContainer}>
-            {BoundEmptyState}
+            <Animated.View
+              style={[styles.emptyStateContainer, emptyStateAnimatedStyle]}
+            >
+              <KeyboardProgressContext.Provider value={keyboard.progress}>
+                {BoundEmptyState}
+              </KeyboardProgressContext.Provider>
+            </Animated.View>
             {BoundRunErrorMessage}
           </View>
         ) : (
@@ -515,7 +602,11 @@ function AjoraChatViewInner({
             {RefreshingIndicator}
           </View>
         )}
-        <View style={[styles.bottomContainer]}>{BoundInput}</View>
+        <View style={styles.bottomContainer}>
+          <ComposerFooterContext.Provider value={setComposerFooterHeight}>
+            {BoundInput}
+          </ComposerFooterContext.Provider>
+        </View>
       </Animated.View>
     </View>
   );
@@ -543,7 +634,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     overflow: "hidden",
-    paddingBottom: 12,
+    paddingBottom: CHAT_PADDING_BOTTOM,
   },
   animatedContainer: {
     flex: 1,
@@ -560,12 +651,11 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 12,
     paddingHorizontal: 16,
-    opacity: 0.7,
   },
   bottomContainer: {
     backgroundColor: "transparent",
     paddingHorizontal: 8,
-    marginBottom: 8,
+    marginBottom: COMPOSER_MARGIN_BOTTOM,
   },
   loadEarlierButton: {
     alignSelf: "center",
@@ -574,15 +664,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 16,
-    borderWidth: 1,
-    minHeight: 32,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 40,
     minWidth: 160,
     alignItems: "center",
     justifyContent: "center",
   },
   loadEarlierText: {
-    fontSize: 13,
-    fontWeight: "500",
+    fontSize: 14,
   },
   scrollViewHost: {
     flex: 1,

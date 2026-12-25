@@ -33,7 +33,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
     it("POSTs to /agent/{id}/history with the request body", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: REST_URL,
-        agentId: "magnus",
+        agentId: "assistant",
         headers: { Authorization: "Bearer t" },
         transport: "rest",
       });
@@ -54,7 +54,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
 
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toBe(`${REST_URL}/agent/magnus/history`);
+      expect(url).toBe(`${REST_URL}/agent/assistant/history`);
       expect(init.method).toBe("POST");
 
       const body = JSON.parse(init.body as string);
@@ -78,7 +78,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
     it("POSTs an envelope with method=agent/history to the runtime URL", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: SINGLE_URL,
-        agentId: "magnus",
+        agentId: "assistant",
         headers: { Authorization: "Bearer t" },
         transport: "single",
       });
@@ -99,7 +99,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
       const body = JSON.parse(init.body as string);
       expect(body).toEqual({
         method: "agent/history",
-        params: { agentId: "magnus" },
+        params: { agentId: "assistant" },
         body: {
           threadId: "thread-1",
           beforeMessageId: undefined,
@@ -113,7 +113,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
     it("reports an expired session", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: REST_URL,
-        agentId: "magnus",
+        agentId: "assistant",
         transport: "rest",
       });
       fetchMock.mockResolvedValueOnce(errJson(401, { message: "Unauthorized" }));
@@ -130,7 +130,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
     it("reports a missing permission", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: REST_URL,
-        agentId: "magnus",
+        agentId: "assistant",
         transport: "rest",
       });
       fetchMock.mockResolvedValueOnce(errJson(403, { message: "Forbidden" }));
@@ -147,7 +147,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
       const createAgent = () =>
         new ProxiedAjoraRuntimeAgent({
           runtimeUrl: REST_URL,
-          agentId: "magnus",
+          agentId: "assistant",
           transport: "rest",
         });
       const page = { messages: [], hasMore: false, oldestMessageId: null };
@@ -207,7 +207,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
     it("throws when the response payload is malformed", async () => {
       const agent = new ProxiedAjoraRuntimeAgent({
         runtimeUrl: REST_URL,
-        agentId: "magnus",
+        agentId: "assistant",
         transport: "rest",
       });
       fetchMock.mockResolvedValueOnce(okJson({ wrong: "shape" }));

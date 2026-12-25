@@ -40,7 +40,7 @@ body:
     id: ajora-version
     attributes:
       label: Ajora packages and versions
-      placeholder: "@ajora/react-native 0.2.0, @ajora/server 0.1.0"
+      placeholder: "@ajora/react-native 0.2.0, @ajora/server 0.1.1"
     validations:
       required: true
   - type: dropdown

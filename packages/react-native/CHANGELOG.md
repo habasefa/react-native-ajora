@@ -6,11 +6,13 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
 ### Moved
 
 - **Breaking:** `react-native-ajora` is now `@ajora/react-native`. Install the new
-  package, remove the old one and change the imports; the exported names are the
-  same. The old package stays on npm at 0.1.11 and gets no more versions.
+  package, remove the old one and change the imports. Names that are not listed
+  below stay the same. The old package stays on npm at 0.1.11 and gets no more versions.
 
 ### Added
 
@@ -192,10 +194,6 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Changed
 
-- **Breaking:** `useThreads`, `listThreads` and `createThread` call
-  `<runtimeUrl>/threads`, the route of `@ajora/server`, with both transports. They
-  used to call `/magnus/threads`, and with a single endpoint left out the path of
-  `runtimeUrl`.
 - Tool arguments are validated against `parameters`, and the handler receives the
   schema's output, so defaults and transforms apply. A plain `z.object` drops
   undeclared keys; use `.passthrough()` to keep them or `.strict()` to reject

@@ -1,6 +1,6 @@
 {
   "name": "@ajora/postgres",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Keeps the chats of @ajora/server in Postgres and lets several server processes share them.",
   "keywords": [
     "ag-ui",

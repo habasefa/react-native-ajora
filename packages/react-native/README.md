@@ -14,7 +14,7 @@
 [API reference](https://github.com/habasefa/ajora/blob/master/docs/api-reference.md) ·
 [Examples](https://github.com/habasefa/ajora/tree/master/example-app)
 
-<img src="https://raw.githubusercontent.com/habasefa/ajora/master/media/photo_2025-09-20_09-43-38.jpg" alt="Ajora chat interface on iOS" width="360" />
+<img src="https://raw.githubusercontent.com/habasefa/ajora/master/media/chat.png" alt="Ajora chat on Android: a question and a formatted answer" width="360" />
 
 </div>
 

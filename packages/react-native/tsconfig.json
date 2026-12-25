@@ -1,0 +1,39 @@
+{
+  "compilerOptions": {
+    "outDir": "./lib",
+    "strict": true,
+    "jsx": "react-native",
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowSyntheticDefaultImports": true,
+    "noImplicitAny": true,
+    "experimentalDecorators": true,
+    "preserveConstEnums": true,
+    "sourceMap": true,
+    "allowJs": true,
+    "checkJs": true,
+    "strictNullChecks": true,
+    "skipDefaultLibCheck": true,
+    "skipLibCheck": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "noImplicitReturns": true,
+    "noImplicitThis": true,
+    "importHelpers": false,
+    "alwaysStrict": true,
+    "forceConsistentCasingInFileNames": true,
+    "strictFunctionTypes": true,
+    "resolveJsonModule": true,
+    "noFallthroughCasesInSwitch": true,
+    "strictPropertyInitialization": false,
+    "lib": ["ES2020"],
+    "types": ["node", "react", "react-dom"]
+  },
+  "include": [
+    "src",
+    "./types.d.ts"
+  ],
+  // That test imports the server, whose Node.js types clash with React Native's.
+  "exclude": ["node_modules", "lib", "src/core/__tests__/ajora-server.test.ts"]
+}

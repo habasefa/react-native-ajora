@@ -234,7 +234,7 @@ remote URL. A local `file://` URL will not be usable by the runtime.
 
 ## Still blocked?
 
-Open a [GitHub issue](https://github.com/habasefa/react-native-ajora/issues/new?template=bug.yml)
+Open a [GitHub issue](https://github.com/habasefa/ajora/issues/new?template=bug.yml)
 with:
 
 - Ajora, Expo, React Native, and React versions;

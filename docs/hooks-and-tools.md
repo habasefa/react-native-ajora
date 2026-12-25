@@ -27,7 +27,7 @@ the active chat configuration also need to be beneath `AjoraChat`,
 ## Read an agent
 
 ```tsx
-import { UseAgentUpdate, useAgent } from "react-native-ajora";
+import { UseAgentUpdate, useAgent } from "@ajora/react-native";
 import { Text } from "react-native";
 
 export function MessageCount() {
@@ -52,7 +52,7 @@ to trigger UI updates.
 `useAgentContext` adds serializable context while the component is mounted:
 
 ```tsx
-import { useAgentContext } from "react-native-ajora";
+import { useAgentContext } from "@ajora/react-native";
 
 export function AccountContext({ account }: { account: Account }) {
   useAgentContext({
@@ -78,7 +78,7 @@ Frontend tools are executed in the mobile app. Declare the same tool name and
 arguments in the agent's tool catalog, then register the mobile handler:
 
 ```tsx
-import { useFrontendTool } from "react-native-ajora";
+import { useFrontendTool } from "@ajora/react-native";
 import { Linking } from "react-native";
 import { z } from "zod";
 
@@ -186,7 +186,7 @@ renderer cheap because partial arguments can arrive incrementally.
 component calls `respond`:
 
 ```tsx
-import { useHumanInTheLoop } from "react-native-ajora";
+import { useHumanInTheLoop } from "@ajora/react-native";
 import { Button, Text, View } from "react-native";
 import { z } from "zod";
 

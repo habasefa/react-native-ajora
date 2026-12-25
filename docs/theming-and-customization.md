@@ -11,7 +11,7 @@ import {
   AjoraProvider,
   AjoraThemeProvider,
   themePresets,
-} from "react-native-ajora";
+} from "@ajora/react-native";
 
 <AjoraProvider runtimeUrl={runtimeUrl}>
   <AjoraThemeProvider theme={themePresets.claude}>
@@ -41,7 +41,7 @@ Use `darkMode` with a partial theme to start from Ajora's default dark colors:
 `createAjoraTheme` deep-merges overrides into a light or dark base:
 
 ```tsx
-import { createAjoraTheme } from "react-native-ajora";
+import { createAjoraTheme } from "@ajora/react-native";
 
 export const brandTheme = createAjoraTheme(
   {
@@ -89,7 +89,7 @@ To use the system font for answers, set `typography.reading` to the same family 
 Read tokens in custom components instead of hard-coding defaults:
 
 ```tsx
-import { useAjoraColors, useAjoraSpacing } from "react-native-ajora";
+import { useAjoraColors, useAjoraSpacing } from "@ajora/react-native";
 
 function CustomBanner() {
   const colors = useAjoraColors();
@@ -116,7 +116,7 @@ function CustomBanner() {
 `createPresetTheme` combines a visual variant and size:
 
 ```tsx
-import { AjoraThemeProvider, createPresetTheme } from "react-native-ajora";
+import { AjoraThemeProvider, createPresetTheme } from "@ajora/react-native";
 
 <AjoraThemeProvider theme={createPresetTheme("compact", "sm", "dark")}>
   {children}
@@ -155,7 +155,7 @@ import {
   AjoraChat,
   AjoraChatInput,
   type AjoraChatInputProps,
-} from "react-native-ajora";
+} from "@ajora/react-native";
 
 function Composer(props: AjoraChatInputProps) {
   return <AjoraChatInput {...props} autoFocus />;

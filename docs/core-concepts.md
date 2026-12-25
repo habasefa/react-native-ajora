@@ -11,7 +11,7 @@ React hooks.
 Your screens and hooks
         |
         v
-AjoraProvider  --->  CopilotKit-compatible runtime
+AjoraProvider  --->  @ajora/server, or a compatible runtime
         |                         |
         |                         +--> agent "default"
         |                         +--> agent "support"
@@ -22,8 +22,9 @@ AjoraChat / AjoraPopup / AjoraSidebar
         +--> messages, suggestions, tools, history, and UI slots
 ```
 
-There is no bundled backend. A chat cannot send a turn until `runtimeUrl`
-points to a compatible service.
+A chat cannot send a turn until `runtimeUrl` points to a running server. Use
+[`@ajora/server`](../packages/server/README.md), or any CopilotKit-compatible
+runtime.
 
 ## The provider
 
@@ -33,8 +34,7 @@ Place it above every Ajora component and hook.
 
 ```tsx
 <AjoraProvider
-  runtimeUrl="https://api.example.com/copilotkit"
-  useSingleEndpoint
+  runtimeUrl="https://api.example.com/api/ajora"
   headers={{ Authorization: `Bearer ${token}` }}
 >
   <App />
@@ -54,10 +54,10 @@ At least one of `runtimeUrl` or a local agent is required in production.
 
 Ajora supports two transports:
 
-| `useSingleEndpoint` | Behavior              | Typical use                      |
-| ------------------- | --------------------- | -------------------------------- |
-| `false` or omitted  | REST endpoints        | Default Ajora/CopilotKit runtime |
-| `true`              | Single AG-UI endpoint | Single-endpoint runtime servers  |
+| `useSingleEndpoint` | Behavior              | Typical use                         |
+| ------------------- | --------------------- | ----------------------------------- |
+| `false` or omitted  | REST endpoints        | `@ajora/server`, CopilotKit runtime |
+| `true`              | Single AG-UI endpoint | Single-endpoint runtime servers     |
 
 The value must match the server. A mismatch usually appears as a failed
 connection, missing agent metadata, or a 404 on the first agent operation.

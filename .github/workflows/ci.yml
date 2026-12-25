@@ -5,7 +5,7 @@ on:
   push:
     branches:
       - dev
-      - main
+      - master
 
 permissions:
   contents: read
@@ -24,13 +24,13 @@ jobs:
       matrix:
         include:
           - name: Types
-            run: npx tsc --noEmit
+            run: npm run typecheck
           - name: Lint
-            run: npm run lint
+            run: npm run lint && npm run format
           - name: Tests
             run: npm test
-          - name: Package
-            run: npm run build && npm run check:package
+          - name: Packages
+            run: npm run build && npm run check:packages
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
           cache: npm
 
       - name: Build the library
-        run: npm ci && npm run build
+        run: npm ci && npm run build -w @ajora/react-native
 
       # Installs the packed library, as an app from npm would.
       - name: Install the example app

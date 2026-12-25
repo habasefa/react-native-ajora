@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a reproducible problem with React Native Ajora
+description: Report a reproducible problem with Ajora
 title: "bug: "
 labels:
   - bug
@@ -39,8 +39,8 @@ body:
   - type: input
     id: ajora-version
     attributes:
-      label: Ajora version or commit
-      placeholder: 0.1.9
+      label: Ajora packages and versions
+      placeholder: "@ajora/react-native 0.2.0, @ajora/server 0.1.0"
     validations:
       required: true
   - type: dropdown

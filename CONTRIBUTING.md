@@ -1,4 +1,4 @@
-# Contributing to React Native Ajora
+# Contributing to Ajora
 
 Thank you for helping improve Ajora. Contributions can include bug
 reproductions, documentation, examples, tests, accessibility improvements, and
@@ -22,13 +22,13 @@ need design discussion can start as an issue with the `question` label.
 
 Requirements:
 
-- Node.js 18 or newer
+- Node.js 22 or newer
 - npm 10 or newer
 - A working Expo toolchain for mobile verification
 
 ```bash
-git clone https://github.com/habasefa/react-native-ajora.git
-cd react-native-ajora
+git clone https://github.com/habasefa/ajora.git
+cd ajora
 git switch dev
 npm ci
 ```
@@ -40,24 +40,21 @@ npm run typecheck
 npm run lint
 npm test
 npm run build
-npm run check:package
+npm run check:packages
+npm run format
 ```
 
-`npm run build` compiles TypeScript into the ignored `lib/` directory.
-`npm run check:package` then checks what would be published: its entry points,
-its declared dependencies, and its size. Every pull request runs all of these
-and bundles the example app for Android and iOS.
+`npm run build` compiles each package into its ignored `lib/` or `dist/` folder.
+`npm run check:packages` then checks what would be published. Every pull request
+runs all of these and bundles the example app for Android and iOS.
 
 Validate documentation changes before opening a pull request:
 
 ```bash
-npx --yes markdownlint-cli2@0.18.1 README.md CHANGELOG.md CONTRIBUTING.md \
-  CODE_OF_CONDUCT.md SECURITY.md "docs/*.md" \
+npx --yes markdownlint-cli2@0.18.1 "*.md" "docs/*.md" "packages/*/*.md" \
   .github/PULL_REQUEST_TEMPLATE.md
-npx --yes prettier@3.6.2 --check README.md CHANGELOG.md CONTRIBUTING.md \
-  CODE_OF_CONDUCT.md SECURITY.md "docs/*.md" ".github/**/*.yml" \
-  .markdownlint-cli2.yaml
-node scripts/check-docs-links.mjs
+npm run format
+npm run check:docs
 ```
 
 ## Run the example
@@ -67,25 +64,39 @@ The current example lives in `example-app`:
 ```bash
 cd example-app
 npm install
-EXPO_PUBLIC_RUNTIME_URL=http://localhost:3000/api/copilotkit npx expo start
+EXPO_PUBLIC_RUNTIME_URL=http://localhost:3000/api/ajora npx expo start
 ```
 
-Use a device-accessible runtime URL when testing on hardware. The example uses
-single-endpoint transport.
+Use a device-accessible runtime URL when testing on hardware.
 
 ## Repository layout
 
-| Path                | Purpose                                                      |
-| ------------------- | ------------------------------------------------------------ |
-| `packages/native`   | React Native providers, hooks, components, themes, and types |
-| `packages/core`     | Agent runtime client, state, tools, and suggestions          |
-| `packages/shared`   | Shared types and utilities                                   |
-| `packages/markdown` | React Native markdown rendering                              |
-| `example-app`       | Minimal Expo integration                                     |
-| `docs`              | User guides and API reference                                |
+The repository is one npm workspace: `npm ci` at the root installs everything.
 
-Public APIs must be exported from `packages/native/index.ts` through supported
-modules. Do not ask consumers to import package internals.
+| Path                    | Purpose                                                    |
+| ----------------------- | ---------------------------------------------------------- |
+| `packages/react-native` | `@ajora/react-native`: chat UI, hooks and the agent client |
+| `packages/server`       | `@ajora/server`: HTTP routes, sign-in, running agents      |
+| `packages/postgres`     | `@ajora/postgres`: chats in Postgres                       |
+| `tests`                 | Tests that need both server packages                       |
+| `example-app`           | Minimal Expo integration, installed on its own             |
+| `docs`                  | User guides and API reference                              |
+
+Inside `packages/react-native/src`, `native` has the providers, hooks and
+components, `core` the agent client, `markdown` the message rendering and
+`shared` the common types. Public APIs must be exported from
+`src/native/index.ts`. Do not ask consumers to import package internals.
+
+## Server tests
+
+`tests/runner-contract.ts` says what every runner must do; a new one has to pass
+it. The database tests use PGlite, which is Postgres in this process with a
+single connection. Before changing how threads are claimed, saved or migrated,
+also run them against a real one, where connections compete:
+
+```sh
+TEST_DATABASE_URL=postgres://localhost/test npx vitest run tests packages/postgres
+```
 
 ## Change guidelines
 

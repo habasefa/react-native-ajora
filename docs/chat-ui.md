@@ -99,7 +99,7 @@ See the [API reference](api-reference.md) for the complete public prop list.
 Static starter suggestions are useful before an agent has context:
 
 ```tsx
-import type { Suggestion } from "react-native-ajora";
+import type { Suggestion } from "@ajora/react-native";
 
 const starters: Suggestion[] = [
   {
@@ -236,7 +236,7 @@ import {
   AjoraChat,
   AjoraChatInput,
   type AjoraChatInputProps,
-} from "react-native-ajora";
+} from "@ajora/react-native";
 
 function BrandedComposer(props: AjoraChatInputProps) {
   return (

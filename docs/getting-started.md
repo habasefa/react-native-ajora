@@ -2,14 +2,15 @@
 
 This guide takes an empty React Native or Expo application to a working Ajora
 chat screen. Ajora renders the mobile interface; your application must also
-provide an agent runtime URL.
+provide the URL of the server that runs your agents.
 
 ## Prerequisites
 
 - Node.js 18 or newer.
 - An Expo SDK 54 project or a bare React Native 0.81+ project.
-- A CopilotKit-compatible runtime or another service implementing the
-  AG-UI protocol used by Ajora.
+- A server that runs your agent: [`@ajora/server`](../packages/server/README.md),
+  a CopilotKit-compatible runtime, or another service implementing the AG-UI
+  protocol used by Ajora.
 - A device or simulator that can reach that runtime.
 
 The repository is tested against Expo SDK 54, React Native 0.81, and React 19.
@@ -21,7 +22,7 @@ as untested.
 Install the package:
 
 ```bash
-npm install react-native-ajora
+npm install @ajora/react-native
 ```
 
 Expo projects should use `expo install` so native packages match the project's
@@ -113,7 +114,7 @@ Three layers are important:
 ```tsx
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
-import { AjoraProvider, AjoraThemeProvider } from "react-native-ajora";
+import { AjoraProvider, AjoraThemeProvider } from "@ajora/react-native";
 
 export default function Root() {
   const runtimeUrl = process.env.EXPO_PUBLIC_RUNTIME_URL;
@@ -125,7 +126,7 @@ export default function Root() {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
-        <AjoraProvider runtimeUrl={runtimeUrl} useSingleEndpoint>
+        <AjoraProvider runtimeUrl={runtimeUrl}>
           <AjoraThemeProvider>
             <SafeAreaView style={{ flex: 1 }}>{/* screens */}</SafeAreaView>
           </AjoraThemeProvider>
@@ -150,7 +151,7 @@ configuration before constructing the provider.
 The compact start uses the default chat view:
 
 ```tsx
-import { AjoraChat } from "react-native-ajora";
+import { AjoraChat } from "@ajora/react-native";
 
 export function AssistantScreen() {
   return <AjoraChat agentId="default" />;
@@ -175,7 +176,7 @@ then `agentId="default"` will fail even though the UI can render.
 For Expo, expose a development URL with an `EXPO_PUBLIC_` variable:
 
 ```bash
-EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/copilotkit
+EXPO_PUBLIC_RUNTIME_URL=http://192.168.1.20:3000/api/ajora
 ```
 
 Use HTTPS in production. Configure authentication through `headers` and avoid
@@ -184,7 +185,6 @@ shipping secrets in public client environment variables:
 ```tsx
 <AjoraProvider
   runtimeUrl={runtimeUrl}
-  useSingleEndpoint
   headers={{
     Authorization: `Bearer ${accessToken}`,
   }}

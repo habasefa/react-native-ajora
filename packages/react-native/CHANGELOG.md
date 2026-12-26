@@ -2,9 +2,31 @@
 
 All notable changes to `@ajora/react-native` will be documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the
-project follows semantic versioning where practical during the pre-1.0 period.
+project follows [semantic versioning](https://semver.org) from 1.0.0 on.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-26
+
+The first stable release. From here on, a breaking change comes with a new major
+version. Nothing breaks when you update from 0.2.1.
+
+### Added
+
+- `disclaimerPlacement="above"` keeps the disclaimer just above the composer.
+
+### Changed
+
+- With `anchorLatestUserMessage`, regenerating an answer also moves its question
+  to the top, and the question stays there after a short answer instead of
+  dropping to the end of the list.
+- The composer in `AjoraSidebar` keeps clear of the home indicator and the
+  navigation bar.
+
+### Fixed
+
+- Turning suggestions off, or removing their configuration, also removes the
+  ones on screen and stops a request that is still running.
 
 ## [0.2.1] - 2026-12-26
 

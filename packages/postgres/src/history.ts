@@ -1,5 +1,10 @@
 import type { Message } from "@ag-ui/client";
-import { collectMessages, forbidden } from "@ajora/server/runner";
+import {
+  answeredQuestion,
+  collectMessages,
+  forbidden,
+} from "@ajora/server/runner";
+import type { PoolClient } from "pg";
 import { inTransaction, toJson, type Db } from "./db";
 import { lockThread } from "./query";
 
@@ -52,11 +57,38 @@ function copyRuns(db: Db, threadId: string, userId: string): Promise<boolean> {
       [threadId, userId],
     );
     if (runs.length === 0) return false;
-    const messages = collectMessages(runs.filter((run) => run.is_own));
-    // A message keeps its first place. Only what the server generated may
-    // replace what is there.
+    for (const run of runs) {
+      if (run.is_own) await copyRun(db, client, threadId, run);
+    }
     await client.query(
-      `INSERT INTO ${tables.messages} AS m
+      `UPDATE ${tables.threads} SET indexed_run = $2 WHERE id = $1`,
+      [threadId, runs.at(-1)!.id],
+    );
+    return runs.length === RUNS_PER_COPY;
+  });
+}
+
+async function copyRun(
+  { tables }: Db,
+  client: PoolClient,
+  threadId: string,
+  run: Parameters<typeof collectMessages>[0][number],
+): Promise<void> {
+  const question = answeredQuestion(run);
+  if (question) {
+    // Only a question that was answered again has anything after it.
+    await client.query(
+      `DELETE FROM ${tables.messages}
+         WHERE thread_id = $1 AND position >
+           (SELECT position FROM ${tables.messages}
+              WHERE thread_id = $1 AND message_id = $2)`,
+      [threadId, question],
+    );
+  }
+  // A message keeps its first place. Only what the server generated may
+  // replace what is there.
+  await client.query(
+    `INSERT INTO ${tables.messages} AS m
          (thread_id, position, message_id, generated, message)
        SELECT $1, last.position + item.n, item.value->'message'->>'id',
               (item.value->>'generated')::boolean, item.value->'message'
@@ -67,14 +99,8 @@ function copyRuns(db: Db, threadId: string, userId: string): Promise<boolean> {
          SET message = EXCLUDED.message, generated = true
          WHERE EXCLUDED.generated
            AND EXCLUDED.message->>'role' IN ('assistant', 'tool')`,
-      [threadId, toJson(messages)],
-    );
-    await client.query(
-      `UPDATE ${tables.threads} SET indexed_run = $2 WHERE id = $1`,
-      [threadId, runs.at(-1)!.id],
-    );
-    return runs.length === RUNS_PER_COPY;
-  });
+    [threadId, toJson(collectMessages([run]))],
+  );
 }
 
 /**

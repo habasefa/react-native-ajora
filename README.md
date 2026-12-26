@@ -8,8 +8,8 @@
 
 </div>
 
-> **Experimental:** Ajora is pre-1.0. APIs may change between minor releases, so
-> pin a version and read its changelog before upgrading.
+> Ajora follows [semantic versioning](https://semver.org): a change that can break
+> your app only comes in a major version. The changelogs list every change.
 
 | Package                                        | What it does                                                        |
 | ---------------------------------------------- | ------------------------------------------------------------------- |

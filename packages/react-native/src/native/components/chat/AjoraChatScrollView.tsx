@@ -217,14 +217,16 @@ export function AjoraChatScrollView({
         onCommitLayoutEffect={handleCommitLayout}
         scrollEventThrottle={16}
         renderScrollComponent={renderScrollComponent}
-        // FlashList's chat-mode anchoring. `startRenderingFromBottom`
-        // pins fresh threads to the latest message. We intentionally leave
-        // bottom autoscroll to `useChatScroll`, which can honor a user's
-        // upward read gesture during streaming.
+        // Both start at the latest message; `useChatScroll` follows it from
+        // there. `startRenderingFromBottom` also moves a short conversation to
+        // the end of the list, which is wrong when questions go to the top.
+        initialScrollIndex={
+          anchorLatestUserMessage && messages.length > 0
+            ? messages.length - 1
+            : undefined
+        }
         maintainVisibleContentPosition={{
-          // It pads short content at the top without counting the footer, so
-          // it would count reserved room twice.
-          startRenderingFromBottom: !(anchorLatestUserMessage && isStreaming),
+          startRenderingFromBottom: !anchorLatestUserMessage,
         }}
       />
 

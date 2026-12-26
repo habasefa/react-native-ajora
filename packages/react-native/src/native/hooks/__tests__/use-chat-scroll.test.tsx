@@ -458,11 +458,44 @@ describe("anchoring the latest question", () => {
     expect(current.bottomSpacer).toBe(12);
   });
 
-  it("removes the room when the run ends", () => {
+  it("keeps the room after a short answer, until another thread opens", () => {
     const update = setup(anchored);
     commitSpacer(1000);
     update({ isStreaming: false });
     frame();
+    expect(current.bottomSpacer).toBe(212);
+    update({ threadId: "thread-2" });
+    frame();
     expect(current.bottomSpacer).toBe(0);
+  });
+
+  it("reserves no room in a conversation that was only opened", () => {
+    setup({ ...anchored, isStreaming: false });
+    expect(current.bottomSpacer).toBe(0);
+  });
+
+  it("moves the question to the top again when its answer is regenerated", () => {
+    rows = [
+      { y: 0, height: 80 },
+      { y: 80, height: 200 },
+      { y: 800, height: 80 },
+      { y: 880, height: 900 },
+    ];
+    const question = [user("q1"), answer("a1"), user("q2")];
+    const update = setup(
+      { ...anchored, isStreaming: false, messages: [...question, answer("a2")] },
+      1780,
+    );
+    drag(300, 1780);
+    scrollToOffset.mockClear();
+    update({ isStreaming: true, messages: question });
+    run(() => current.handleContentSizeChange(390, 900));
+    frame();
+    expect(current.bottomSpacer).toBe(412);
+    commitSpacer(1312);
+    expect(scrollToOffset).toHaveBeenLastCalledWith({
+      offset: 708,
+      animated: false,
+    });
   });
 });

@@ -104,6 +104,29 @@ export function describeRunner(
         expect(idsOf(agent.input!.messages)).toEqual(["u-1", "a-1", "u-2"]);
       });
 
+      it("replaces an answer that is generated again", async () => {
+        await answer(runner, turn("1"));
+        await answer(runner, turn("2"));
+        // Read in between, so that the old answer is already copied.
+        expect(idsOf((await history()).messages)).toEqual([
+          "u-1",
+          "a-1",
+          "u-2",
+          "a-2",
+        ]);
+        const messages = [
+          { id: `u-${id("2")}`, role: "user" as const, content: "Hi" },
+        ];
+        const { agent } = await answer(other, turn("3", { messages }));
+        expect(idsOf(agent.input!.messages)).toEqual(["u-1", "a-1", "u-2"]);
+        expect(idsOf((await history()).messages)).toEqual([
+          "u-1",
+          "a-1",
+          "u-2",
+          "a-3",
+        ]);
+      });
+
       it("lets tools read the user and the stored chat", async () => {
         await answer(runner, turn("1"));
         const { agent } = await answer(runner, turn("2"));

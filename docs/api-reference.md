@@ -6,7 +6,7 @@ This reference describes the public entry point:
 import { AjoraChat, useAgent } from "@ajora/react-native";
 ```
 
-Ajora is pre-1.0. TypeScript definitions in the installed package are the
+TypeScript definitions in the installed package are the
 canonical source when a type and this guide differ.
 
 ## Components
@@ -161,37 +161,37 @@ the high-level shells.
 
 Common props:
 
-| Prop                          | Type                                      | Description                                   |
-| ----------------------------- | ----------------------------------------- | --------------------------------------------- |
-| `value`                       | `string`                                  | Controlled text value                         |
-| `onChange`                    | `(value: string) => void`                 | Text change callback                          |
-| `onSubmitMessage`             | `(value, attachments?, restore?) => void` | Submit a turn                                 |
-| `onStop`                      | `() => void`                              | Stop the active run                           |
-| `isRunning`                   | `boolean`                                 | Show processing/stop behavior                 |
-| `mode`                        | `"input" \| "processing"`                 | Composer mode                                 |
-| `placeholder`                 | `string`                                  | Input placeholder                             |
-| `maxLines`                    | `number`                                  | Maximum expanded lines                        |
-| `autoFocus`                   | `boolean`                                 | Focus on mount                                |
-| `compactWhenIdle`             | `boolean`                                 | One row while empty and not focused           |
-| `disclaimerPlacement`         | `"input" \| "list"`                       | Under the composer or after a finished answer |
-| `showAgentSelector`           | `boolean`                                 | Show agent picker affordance                  |
-| `agents`                      | `AgentOption[]`                           | Agent picker options                          |
-| `selectedAgentId`             | `string`                                  | Selected agent                                |
-| `onAgentSelect`               | `(agent: AgentOption) => void`            | Agent selection                               |
-| `models`                      | `ModelOption[]`                           | Model picker options                          |
-| `selectedModelId`             | `string`                                  | Selected model                                |
-| `onModelSelect`               | `(model: ModelOption) => void`            | Model selection                               |
-| `mentionSuggestions`          | `MentionSuggestion[]`                     | Mention candidates                            |
-| `onMentionSelect`             | `(suggestion) => void`                    | Mention selection                             |
-| `MentionSuggestionsComponent` | component                                 | Replaces the mention list                     |
-| `showAddButton`               | `boolean`                                 | Show add affordance                           |
-| `onAddPress`                  | `() => void`                              | Add button callback                           |
-| `attachmentOptions`           | `AttachmentOption[]`                      | Choices in the attachment sheet               |
-| `attachmentPicker`            | component                                 | Replaces the attachment sheet                 |
-| `showSettingsButton`          | `boolean`                                 | Show settings affordance                      |
-| `onSettingsPress`             | `() => void`                              | Replaces opening the agent picker             |
-| `settingsButton`              | `ReactElement`                            | Replaces the settings button and agent picker |
-| `style`                       | `StyleProp<ViewStyle>`                    | Root style                                    |
+| Prop                          | Type                                      | Description                                             |
+| ----------------------------- | ----------------------------------------- | ------------------------------------------------------- |
+| `value`                       | `string`                                  | Controlled text value                                   |
+| `onChange`                    | `(value: string) => void`                 | Text change callback                                    |
+| `onSubmitMessage`             | `(value, attachments?, restore?) => void` | Submit a turn                                           |
+| `onStop`                      | `() => void`                              | Stop the active run                                     |
+| `isRunning`                   | `boolean`                                 | Show processing/stop behavior                           |
+| `mode`                        | `"input" \| "processing"`                 | Composer mode                                           |
+| `placeholder`                 | `string`                                  | Input placeholder                                       |
+| `maxLines`                    | `number`                                  | Maximum expanded lines                                  |
+| `autoFocus`                   | `boolean`                                 | Focus on mount                                          |
+| `compactWhenIdle`             | `boolean`                                 | One row while empty and not focused                     |
+| `disclaimerPlacement`         | `"input" \| "above" \| "list"`            | Under or above the composer, or after a finished answer |
+| `showAgentSelector`           | `boolean`                                 | Show agent picker affordance                            |
+| `agents`                      | `AgentOption[]`                           | Agent picker options                                    |
+| `selectedAgentId`             | `string`                                  | Selected agent                                          |
+| `onAgentSelect`               | `(agent: AgentOption) => void`            | Agent selection                                         |
+| `models`                      | `ModelOption[]`                           | Model picker options                                    |
+| `selectedModelId`             | `string`                                  | Selected model                                          |
+| `onModelSelect`               | `(model: ModelOption) => void`            | Model selection                                         |
+| `mentionSuggestions`          | `MentionSuggestion[]`                     | Mention candidates                                      |
+| `onMentionSelect`             | `(suggestion) => void`                    | Mention selection                                       |
+| `MentionSuggestionsComponent` | component                                 | Replaces the mention list                               |
+| `showAddButton`               | `boolean`                                 | Show add affordance                                     |
+| `onAddPress`                  | `() => void`                              | Add button callback                                     |
+| `attachmentOptions`           | `AttachmentOption[]`                      | Choices in the attachment sheet                         |
+| `attachmentPicker`            | component                                 | Replaces the attachment sheet                           |
+| `showSettingsButton`          | `boolean`                                 | Show settings affordance                                |
+| `onSettingsPress`             | `() => void`                              | Replaces opening the agent picker                       |
+| `settingsButton`              | `ReactElement`                            | Replaces the settings button and agent picker           |
+| `style`                       | `StyleProp<ViewStyle>`                    | Root style                                              |
 
 Subcomponent slots include `textInput`, `sendButton`, `stopButton`,
 `startTranscribeButton`, `audioRecorder`, and `children`. Ajora ships no voice

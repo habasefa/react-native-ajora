@@ -113,6 +113,32 @@ describe("canonical context", () => {
     ).toEqual(["u1", "a1", "u2", "a2"]);
   });
 
+  it("replaces an answer that was generated again, and what followed it", () => {
+    const [u1, u2] = ["u1", "u2"].map(
+      (id) => ({ id, role: "user", content: id }) as Message,
+    );
+    const idsAfter = (...runs: ContextRun[]) =>
+      reconstructCanonicalMessages(runs).map(({ id }) => id);
+    const first = run("run-1", [u1], assistantReply("a1", "one"));
+    const second = run("run-2", [u2], assistantReply("a2", "two"));
+
+    const again = run("run-3", [u1], assistantReply("a3", "three"));
+    expect(idsAfter(first, second, again)).toEqual(["u1", "a3"]);
+
+    const failed = run("run-3", [u2], []);
+    expect(idsAfter(first, second, failed)).toEqual(["u1", "a1", "u2", "a2"]);
+
+    const resumed = run("run-3", [u2], assistantReply("a3", "three"));
+    resumed.input.resume = [{ interruptId: "i", status: "resolved" }];
+    expect(idsAfter(first, second, resumed)).toEqual([
+      "u1",
+      "a1",
+      "u2",
+      "a2",
+      "a3",
+    ]);
+  });
+
   it("uses stored history instead of tampered client copies", () => {
     const runs = [
       run(

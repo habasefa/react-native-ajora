@@ -82,7 +82,9 @@ export interface CollectedMessage {
  *
  * Older clients store a full message snapshot with every run; newer ones only
  * their current turn. Going by message id supports both. What the server
- * generated replaces any client copy with the same id.
+ * generated replaces any client copy with the same id. A question that was
+ * answered again keeps only its new answer, and nothing that came after the old
+ * one.
  */
 export function collectMessages(runs: ContextRun[]): CollectedMessage[] {
   const byId = new Map<string, CollectedMessage>();
@@ -96,14 +98,37 @@ export function collectMessages(runs: ContextRun[]): CollectedMessage[] {
     }
   };
   for (const run of runs) {
+    // Each event list is read on its own, so that a malformed one cannot
+    // prevent recovery from the client snapshot or a later run.
+    const answer = messagesFromEvents(run.events);
+    const question = answer.length > 0 ? questionOf(run) : undefined;
+    if (question && byId.has(question)) {
+      const ids = [...byId.keys()];
+      for (const id of ids.slice(ids.indexOf(question) + 1)) byId.delete(id);
+    }
     for (const message of run.input?.messages ?? []) {
       add(readOlderContent(message), false);
     }
-    // Each event list is read on its own, so that a malformed one cannot
-    // prevent recovery from the client snapshot or a later run.
-    for (const message of messagesFromEvents(run.events)) add(message, true);
+    for (const message of answer) add(message, true);
   }
   return [...byId.values()];
+}
+
+/**
+ * The question that this run answered from the start. When the thread already
+ * had it, the run replaces what followed it. Undefined when the run went on
+ * with an answer, after a tool result or an interrupt, or produced nothing:
+ * a failed attempt must not remove a good answer.
+ */
+export function answeredQuestion(run: ContextRun): string | undefined {
+  return messagesFromEvents(run.events).length > 0
+    ? questionOf(run)
+    : undefined;
+}
+
+function questionOf({ input }: ContextRun): string | undefined {
+  const last = input?.messages?.at(-1);
+  return last?.role === "user" && !input.resume?.length ? last.id : undefined;
 }
 
 /** The whole conversation as it is shown, oldest first. */

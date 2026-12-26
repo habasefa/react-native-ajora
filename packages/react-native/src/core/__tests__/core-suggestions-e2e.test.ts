@@ -1652,6 +1652,89 @@ describe("AjoraCore - Suggestions E2E", () => {
     });
   });
 
+  describe("removing a config", () => {
+    it("takes its suggestions away and leaves those of other configs", () => {
+      const consumerAgent = new MockAgent({
+        agentId: "consumer",
+        messages: [createMessage({ content: "Message" })],
+      });
+      ajoraCore.addAgent__unsafe_dev_only({
+        id: "consumer",
+        agent: consumerAgent as any,
+      });
+      const add = (title: string) =>
+        ajoraCore.addSuggestionsConfig({
+          suggestions: [{ title, message: title }],
+          consumerAgentId: "consumer",
+          available: "always",
+        });
+      const removed = add("Removed");
+      add("Kept");
+      ajoraCore.reloadSuggestions("consumer");
+      const titles = () =>
+        ajoraCore
+          .getSuggestions("consumer")
+          .suggestions.map(({ title }) => title);
+      expect(titles()).toEqual(["Removed", "Kept"]);
+
+      ajoraCore.removeSuggestionsConfig(removed);
+      expect(titles()).toEqual(["Kept"]);
+    });
+
+    it("stops a request that is still running, without reporting an error", async () => {
+      const consumerAgent = new MockAgent({
+        agentId: "consumer",
+        messages: [createMessage({ content: "Message" })],
+      });
+      const onError = vi.fn();
+      const onFinished = vi.fn();
+      ajoraCore.subscribe({
+        onError,
+        onSuggestionsFinishedLoading: onFinished,
+      });
+      let stop!: () => void;
+      const abortRun = vi.fn(() => stop());
+      const provider = {
+        messages: [],
+        state: {},
+        clone: () => ({
+          messages: [],
+          state: {},
+          addMessage: vi.fn(),
+          abortRun,
+          runAgent: () =>
+            new Promise((_, reject) => {
+              stop = () => reject(new Error("aborted"));
+            }),
+        }),
+      };
+      ajoraCore.addAgent__unsafe_dev_only({
+        id: "provider",
+        agent: provider as any,
+      });
+      ajoraCore.addAgent__unsafe_dev_only({
+        id: "consumer",
+        agent: consumerAgent as any,
+      });
+      const id = ajoraCore.addSuggestionsConfig(
+        createSuggestionsConfig({
+          providerAgentId: "provider",
+          consumerAgentId: "consumer",
+          available: "always",
+        }),
+      );
+      ajoraCore.reloadSuggestions("consumer");
+      expect(ajoraCore.getSuggestions("consumer").isLoading).toBe(true);
+
+      ajoraCore.removeSuggestionsConfig(id);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(abortRun).toHaveBeenCalledTimes(1);
+      expect(ajoraCore.getSuggestions("consumer").isLoading).toBe(false);
+      expect(onFinished).toHaveBeenCalledTimes(1);
+      expect(onError).not.toHaveBeenCalled();
+    });
+  });
+
   describe("SuggestionAvailability - Static Suggestions", () => {
     it("should show static suggestions with 'before-first-message' only when messages are empty", () => {
       const consumerAgent = new MockAgent({

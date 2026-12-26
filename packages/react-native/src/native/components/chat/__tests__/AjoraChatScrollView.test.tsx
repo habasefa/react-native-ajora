@@ -245,14 +245,13 @@ describe("AjoraChatScrollView auto-scroll", () => {
     ).toBeUndefined();
   });
 
-  it("does not bottom-align the list while it reserves room itself", () => {
-    const startsFromBottom = () =>
+  it("opens at the latest message without moving a short chat to the end", () => {
+    const messages = [message("q1", "user", "hello"), message("q2", "user", "hi")];
+    render({ messages, anchorLatestUserMessage: true });
+    expect(latestFlashListProps.initialScrollIndex).toBe(1);
+    expect(
       latestFlashListProps.maintainVisibleContentPosition
-        .startRenderingFromBottom;
-    const messages = [message("q1", "user", "hello")];
-    render({ messages, anchorLatestUserMessage: true, isStreaming: true });
-    expect(startsFromBottom()).toBe(false);
-    render({ messages, anchorLatestUserMessage: true, isStreaming: false });
-    expect(startsFromBottom()).toBe(true);
+        .startRenderingFromBottom,
+    ).toBe(false);
   });
 });

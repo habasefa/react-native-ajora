@@ -119,6 +119,7 @@ export const reactNative = {
 export const safeArea = {
   SafeAreaProvider: box("div"),
   SafeAreaView: box("div"),
+  SafeAreaInsetsContext: React.createContext(null),
 };
 
 export const gestureHandler = { GestureHandlerRootView: box("div") };

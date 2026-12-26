@@ -148,8 +148,28 @@ function SupportSuggestions() {
 }
 ```
 
-The config can be static (`suggestions`) or dynamic (`instructions`). Use
-`available: "disabled"` to turn suggestions off. Scope a config with
+The config can be static (`suggestions`) or dynamic (`instructions`). `available`
+says when they are asked for, and you can change it at any time:
+
+| `available`              | New chat | After an answer |
+| ------------------------ | -------- | --------------- |
+| `"always"`               | yes      | yes             |
+| `"before-first-message"` | yes      | no              |
+| `"after-first-message"`  | no       | yes             |
+| `"disabled"`             | no       | no              |
+
+Each dynamic request is a model run, so you may want to let users turn
+suggestions after an answer off:
+
+```tsx
+useConfigureSuggestions({
+  instructions: "Suggest short next questions.",
+  available: followUpsEnabled ? "always" : "before-first-message",
+});
+```
+
+Turning them off also removes the ones on screen and stops a request that is
+still running. Scope a config with
 `consumerAgentId` when multiple agents are on the same screen. A dynamic config
 asks for short button labels as titles; set `titleDescription` to ask for
 something else.
@@ -218,7 +238,7 @@ Other options change its shape or replace one part of it:
 - `compactWhenIdle` shrinks the composer to one row while it is empty and not
   focused.
 - `disclaimerPlacement="list"` shows the disclaimer once, below the latest
-  finished answer.
+  finished answer. `"above"` keeps it just above the composer.
 - `attachmentOptions` changes the choices in the attachment sheet.
   `attachmentPicker` replaces the sheet; files chosen through its `onSelect` are
   still checked and uploaded by Ajora.
@@ -323,7 +343,8 @@ dragging back, the scroll-to-bottom button, or a new message starts it again.
 Set `autoScroll={false}` to turn following off.
 
 To show each new question at the top with room below it for the answer, set
-`anchorLatestUserMessage`. The room is removed when the run ends:
+`anchorLatestUserMessage`. Regenerating an answer does the same. The question
+stays there after a short answer, until the next one:
 
 ```tsx
 <AjoraChat scrollView={{ anchorLatestUserMessage: true }} />

@@ -38,7 +38,7 @@ export interface UseChatScrollOptions {
   onScrolledToTop?: () => void;
   /** Move a new question to the top and leave room below it for the answer. */
   anchorLatestUserMessage?: boolean;
-  /** Whether a run is in progress. Room is only reserved during a run. */
+  /** Whether a run is in progress. Room is reserved from the start of a run. */
   isStreaming?: boolean;
   /** Vertical padding of the list content. */
   topInset?: number;
@@ -84,6 +84,9 @@ export function useChatScroll({
   bottomInset = 0,
 }: UseChatScrollOptions): UseChatScrollResult {
   const userId = latestUserId(messages);
+  /** True from sending or regenerating until the first part of the answer. */
+  const isAwaitingAnswer =
+    isStreaming && messages[messages.length - 1]?.role === "user";
 
   const scrollViewRef = useRef<FlashListRef<Message>>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
@@ -123,11 +126,15 @@ export function useChatScroll({
       : undefined,
   );
 
+  /** The question that has room below it. It keeps that room after its run, or a
+   *  short answer would drop to the end of the list. */
+  const roomFor = useRef<string | undefined>(undefined);
+
   const restoreOffset = useRef<number | null>(null);
   const positions = useRef(
     new Map<string, { offset: number; following: boolean }>(),
   );
-  const previous = useRef({ threadId, userId, isStreaming });
+  const previous = useRef({ threadId, userId, isStreaming, isAwaitingAnswer });
   const nearTop = useRef(false);
 
   const frame = useRef<number | null>(null);
@@ -176,7 +183,8 @@ export function useChatScroll({
     }
 
     let spacer = needsLayout && enabled ? bottomSpacer : 0;
-    if (enabled && isStreaming && question && last) {
+    if (isStreaming) roomFor.current = userId;
+    if (enabled && roomFor.current === userId && question && last) {
       const turnHeight = last.y + last.height - question.y + size.footer;
       spacer = Math.max(
         0,
@@ -258,7 +266,7 @@ export function useChatScroll({
 
   useLayoutEffect(() => {
     const old = previous.current;
-    previous.current = { threadId, userId, isStreaming };
+    previous.current = { threadId, userId, isStreaming, isAwaitingAnswer };
 
     if (old.threadId !== threadId) {
       scrollRevision.current++;
@@ -272,12 +280,16 @@ export function useChatScroll({
       following.current = saved?.following ?? true;
       restoreOffset.current = saved && !saved.following ? saved.offset : null;
       anchorPending.current = undefined;
+      roomFor.current = undefined;
       interacting.current = false;
       animateNext.current = false;
       requestedEnd.current = null;
       nearTop.current = false;
-    } else if (isNewQuestion(messages, old.userId, isStreaming)) {
-      // Sending a message always brings the reader to it.
+    } else if (
+      isNewQuestion(messages, old.userId, isStreaming) ||
+      (isAwaitingAnswer && !old.isAwaitingAnswer)
+    ) {
+      // Sending or regenerating always brings the reader to the question.
       scrollRevision.current++;
       following.current = true;
       restoreOffset.current = null;
@@ -288,14 +300,21 @@ export function useChatScroll({
       anchorPending.current !== userId ||
       (old.isStreaming && !isStreaming)
     ) {
-      // The question was taken back, or its run ended. No room is reserved
-      // now, so it might never reach the top.
+      // The question was taken back, or its run ended before it moved. It might
+      // have no room and never reach the top.
       anchorPending.current = undefined;
     }
     schedule();
     // `messages` is only read when one of the values below changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchorLatestUserMessage, isStreaming, schedule, threadId, userId]);
+  }, [
+    anchorLatestUserMessage,
+    isAwaitingAnswer,
+    isStreaming,
+    schedule,
+    threadId,
+    userId,
+  ]);
 
   useEffect(() => {
     const timer = setTimeout(() => setIsPositioned(true), MAX_HIDDEN_MS);

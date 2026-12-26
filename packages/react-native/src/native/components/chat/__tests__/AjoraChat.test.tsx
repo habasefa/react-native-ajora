@@ -52,10 +52,14 @@ vi.mock("../../../../markdown/RichText", () => ({
   ),
 }));
 
-const pick = vi.hoisted(() => ({ files: [] as any[] }));
+const pick = vi.hoisted(() => ({
+  files: [] as any[],
+  deniedPermission: undefined as "camera" | "photos" | undefined,
+}));
 vi.mock("../../../lib/fileSystem", () => ({
   handleAttachmentSelection: async () => ({
-    success: true,
+    success: !pick.deniedPermission,
+    deniedPermission: pick.deniedPermission,
     attachments: pick.files,
   }),
 }));
@@ -63,7 +67,8 @@ vi.mock("../../../lib/fileSystem", () => ({
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { AjoraChat, type AjoraChatProps } from "../AjoraChat";
 import { AjoraChatInput } from "../AjoraChatInput";
-import { Keyboard } from "react-native";
+import { Keyboard, Linking } from "react-native";
+import AjoraChatErrorMessage from "../AjoraChatErrorMessage";
 import AjoraChatView from "../AjoraChatView";
 import { WildcardToolCallRender } from "../WildcardToolCallRender";
 import { AjoraPopup } from "../AjoraPopup";
@@ -71,6 +76,7 @@ import { AjoraChatUserMessage } from "../AjoraChatUserMessage";
 import * as Clipboard from "expo-clipboard";
 import { z } from "zod";
 import { AjoraError } from "../../../../shared";
+import { AjoraCore } from "../../../../core";
 import { useHumanInTheLoop } from "../../../hooks/use-human-in-the-loop";
 import { AjoraProvider, type AjoraProviderProps } from "../../../providers/AjoraProvider";
 
@@ -328,6 +334,34 @@ describe("failed sends", () => {
 
     await pressSend();
     expect(agent.inputs[1].messages).toHaveLength(1);
+  });
+
+  it.each([
+    ["camera", "Allow camera access in Settings to take a photo."],
+    ["photos", "Allow photo access in Settings to choose a photo."],
+  ] as const)("offers the settings when %s access is denied", async (permission, text) => {
+    const openSettings = vi.spyOn(Linking, "openSettings");
+    pick.deniedPermission = permission;
+    try {
+      await renderChat(<App provider={{ uploadAttachment: vi.fn() }} />);
+      fireEvent.click(screen.getByLabelText("Add attachment"));
+      await act(async () => {
+        fireEvent.click(screen.getByLabelText("Files"));
+      });
+
+      expect(screen.getByText(text)).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Open Settings"));
+      expect(openSettings).toHaveBeenCalledTimes(1);
+    } finally {
+      pick.deniedPermission = undefined;
+      openSettings.mockRestore();
+    }
+  });
+
+  it("shows an app's own icon in the error message", () => {
+    render(<AjoraChatErrorMessage error="Offline" icon={<b>logo</b>} />);
+    expect(screen.getByText("logo")).toBeTruthy();
+    expect(screen.getByText("Offline")).toBeTruthy();
   });
 
   it("returns uploaded attachments to the composer", async () => {
@@ -1080,6 +1114,40 @@ describe("chat options", () => {
     const node = screen.getByText(disclaimer) as any;
     const composer = screen.getByTestId("ajora-chat-input") as any;
     expect(composer.contains(node)).toBe(false);
+  });
+
+  it("opens a new thread on the greeting, any other on the loading state", async () => {
+    const pending = vi
+      .spyOn(AjoraCore.prototype, "loadHistory")
+      .mockReturnValue(new Promise(() => {}));
+    const slots = {
+      emptyState: () => <b>greeting</b>,
+      loadingState: () => <b>loading</b>,
+    };
+    await renderChat(<App threadId="t1" {...slots} />);
+    expect(screen.getByText("loading")).toBeTruthy();
+    expect(screen.queryByText("greeting")).toBeNull();
+    cleanup();
+
+    await renderChat(<App threadId="t1" isNewThread {...slots} />);
+    expect(screen.getByText("greeting")).toBeTruthy();
+    pending.mockRestore();
+  });
+
+  it("shows the disclaimer of the conversation only below an answer", async () => {
+    agent.script = failBeforeStart;
+    agent.messages = history();
+    await renderChat(
+      <App
+        labels={{ chatDisclaimerText: disclaimer }}
+        inputProps={{ disclaimerPlacement: "list" }}
+      />,
+    );
+    expect(screen.getByText(disclaimer)).toBeTruthy();
+
+    type("next");
+    await pressSend();
+    expect(screen.queryByText(disclaimer)).toBeNull();
   });
 
   it("hides the toolbar of a compact composer until it is used", async () => {

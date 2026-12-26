@@ -116,7 +116,6 @@ vi.mock("../AjoraChatSuggestionView", () => ({
 
 vi.mock("../AjoraChatMessageView", () => ({
   default: () => null,
-  dedupeMessagesById: (messages: unknown[]) => messages,
   useRenderMessage: () => null,
 }));
 

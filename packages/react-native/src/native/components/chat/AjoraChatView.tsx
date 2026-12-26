@@ -30,9 +30,9 @@ import {
   AjoraChatScrollToBottomButton,
   AjoraChatScrollView,
 } from "./AjoraChatScrollView";
+import { dedupeMessagesById } from "../../lib/dedupe-messages";
 import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
-  dedupeMessagesById,
   useRenderMessage,
 } from "./AjoraChatMessageView";
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
@@ -269,6 +269,12 @@ function AjoraChatViewInner({
   // The greeting stays where it is, or its title would leave the screen.
   const emptyStateAnimatedStyle = useAnimatedStyle(
     () => ({ transform: [{ translateY: -chatOffset.value }] }),
+    [chatOffset],
+  );
+
+  // Half way: the middle of what the keyboard leaves free.
+  const errorPageAnimatedStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateY: -chatOffset.value / 2 }] }),
     [chatOffset],
   );
 
@@ -523,7 +529,10 @@ function AjoraChatViewInner({
   // Order matches the previous DOM order inside `AjoraChatMessageView` so
   // visual behavior is unchanged.
   const showDisclaimer =
-    inputProps?.disclaimerPlacement === "list" && !isEmpty && !isRunning;
+    inputProps?.disclaimerPlacement === "list" &&
+    lastMessage?.role === "assistant" &&
+    !isRunning &&
+    !error;
   const ListFooter = (
     <>
       {BoundThinkingIndicator}
@@ -582,7 +591,11 @@ function AjoraChatViewInner({
         {shouldShowLoading ? (
           <View style={styles.loadingContainer}>{BoundLoadingState}</View>
         ) : hasHistoryError && isEmpty ? (
-          <View style={styles.loadingContainer}>{historyErrorNode}</View>
+          <Animated.View
+            style={[styles.loadingContainer, errorPageAnimatedStyle]}
+          >
+            {historyErrorNode}
+          </Animated.View>
         ) : shouldShowEmpty ? (
           // Wrapper must not use alignItems: "center" — would collapse
           // children that rely on width: "100%" to their intrinsic width.
@@ -651,6 +664,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 12,
     paddingHorizontal: 16,
+    textAlign: "center",
   },
   bottomContainer: {
     backgroundColor: "transparent",

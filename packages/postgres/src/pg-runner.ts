@@ -458,17 +458,20 @@ export class PostgresAgentRunner extends AgentRunner {
     { admission, info }: RunProgress,
     hasText: boolean,
   ): void {
-    const { fallbackMessage } = this.options;
     // Nobody reads the text of a run for suggestions.
     const isRead = !info.suggestionOnly;
-    if (admission && fallbackMessage && isRead && !hasText) {
+    const fallback =
+      admission && isRead && !hasText
+        ? this.options.fallbackMessage?.(info)
+        : undefined;
+    if (fallback) {
       const messageId = randomUUID();
       const text = [
         { type: EventType.TEXT_MESSAGE_START, messageId, role: "assistant" },
         {
           type: EventType.TEXT_MESSAGE_CONTENT,
           messageId,
-          delta: fallbackMessage(),
+          delta: fallback,
         },
         { type: EventType.TEXT_MESSAGE_END, messageId },
         active.finishedEvent(),

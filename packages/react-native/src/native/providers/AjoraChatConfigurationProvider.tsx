@@ -89,7 +89,6 @@ export const AjoraChatDefaultLabels = {
   /** `{time}` becomes e.g. "45s" or "12 min". */
   errorRetryIn: "Try again in {time}",
   /** Only in development builds */
-  errorDetails: "Details",
   /** `{count}` becomes the limit. */
   attachmentTooManyError: "You can attach up to {count} files.",
   /** `{name}` becomes the file's name, `{size}` the limit, e.g. "10 MB". */
@@ -97,6 +96,9 @@ export const AjoraChatDefaultLabels = {
   /** `{name}` becomes the file's name. */
   attachmentTypeError: "{name} isn't a supported file type.",
   attachmentSelectionError: "Couldn't add the file. Try again.",
+  attachmentCameraDenied: "Allow camera access in Settings to take a photo.",
+  attachmentPhotosDenied: "Allow photo access in Settings to choose a photo.",
+  openSettings: "Open Settings",
   errorDismiss: "Dismiss",
 };
 

@@ -85,7 +85,6 @@ export const reactNative = {
   TextInput,
   StyleSheet: {
     absoluteFill: {},
-    absoluteFillObject: {},
     hairlineWidth: 1,
     create: (styles: unknown) => styles,
     flatten: (style: unknown) => style,
@@ -201,6 +200,7 @@ export const reanimated = {
   useAnimatedStyle: () => ({}),
   useReducedMotion: () => false,
   useSharedValue: (value: unknown) => ({ value }),
+  withTiming: (value: unknown) => value,
   useDerivedValue: (fn: () => unknown) => ({ value: fn() }),
 };
 

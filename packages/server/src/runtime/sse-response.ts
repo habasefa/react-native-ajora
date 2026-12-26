@@ -100,7 +100,9 @@ export function observableToSseResponse(
     status: 200,
     headers: {
       "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache",
+      // A compressing proxy, or the decoder in the app, can hold back the end
+      // of an event until the next one comes.
+      "Cache-Control": "no-cache, no-transform",
       Connection: "keep-alive",
     },
   });

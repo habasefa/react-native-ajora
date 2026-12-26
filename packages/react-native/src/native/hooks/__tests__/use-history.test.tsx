@@ -78,6 +78,27 @@ describe("useHistory", () => {
   });
 
   describe("initial load", () => {
+    it("is loading from the first render, also while the runtime connects", async () => {
+      mockUseAjora.mockReturnValue({
+        ajora: {
+          loadHistory: loadHistoryMock,
+          runtimeUrl: "https://example.com",
+          runtimeConnectionStatus: "connecting",
+        },
+      });
+      const view = render(<TestComponent threadId="thread-1" />);
+      expect(loadHistoryMock).not.toHaveBeenCalled();
+      expect(hookResult.isLoading).toBe(true);
+
+      mockUseAjora.mockReturnValue({
+        ajora: { loadHistory: loadHistoryMock },
+      });
+      await act(async () => {
+        view.rerender(<TestComponent threadId="thread-1" />);
+      });
+      expect(hookResult.isLoading).toBe(false);
+    });
+
     it("loads history when threadId is provided", async () => {
       loadHistoryMock.mockResolvedValueOnce({
         messages: [{ id: "msg-1", role: "user", content: "hi" }],

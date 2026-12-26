@@ -61,6 +61,7 @@ history, renders suggestions, submits turns, and manages draft and error state.
 | `agentId`               | `string`                              | `"default"`      | Runtime agent to use                 |
 | `modelId`               | `string`                              | runtime fallback | Model ID for runs                    |
 | `threadId`              | `string`                              | generated UUID   | Persisted conversation ID            |
+| `isNewThread`           | `boolean`                             | no `threadId`    | Open on the empty state, not loading |
 | `labels`                | `Partial<AjoraChatLabels>`            | English defaults | UI and accessibility copy            |
 | `starterSuggestions`    | `Suggestion[]`                        | —                | Suggestions for the empty state      |
 | `suggestions`           | `Suggestion[]`                        | configured ones  | Suggestions after an answer          |
@@ -172,7 +173,7 @@ Common props:
 | `maxLines`                    | `number`                                  | Maximum expanded lines                        |
 | `autoFocus`                   | `boolean`                                 | Focus on mount                                |
 | `compactWhenIdle`             | `boolean`                                 | One row while empty and not focused           |
-| `disclaimerPlacement`         | `"input" \| "list"`                       | Under the composer or after the last message  |
+| `disclaimerPlacement`         | `"input" \| "list"`                       | Under the composer or after a finished answer |
 | `showAgentSelector`           | `boolean`                                 | Show agent picker affordance                  |
 | `agents`                      | `AgentOption[]`                           | Agent picker options                          |
 | `selectedAgentId`             | `string`                                  | Selected agent                                |

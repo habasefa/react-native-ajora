@@ -191,6 +191,7 @@ describe("both transports", () => {
       };
       const run = await post("/agent/default/run", "agent/run", runInput());
       expect(run.headers.get("content-type")).toBe("text/event-stream");
+      expect(run.headers.get("cache-control")).toContain("no-transform");
       const types = (await eventsOf(run)).map((event) => event.type);
       expect(types.at(0)).toBe("RUN_STARTED");
       expect(types.at(-1)).toBe("RUN_FINISHED");

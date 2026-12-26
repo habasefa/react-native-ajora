@@ -217,8 +217,8 @@ Other options change its shape or replace one part of it:
 
 - `compactWhenIdle` shrinks the composer to one row while it is empty and not
   focused.
-- `disclaimerPlacement="list"` moves the disclaimer to the end of the
-  conversation.
+- `disclaimerPlacement="list"` shows the disclaimer once, below the latest
+  finished answer.
 - `attachmentOptions` changes the choices in the attachment sheet.
   `attachmentPicker` replaces the sheet; files chosen through its `onSelect` are
   still checked and uploaded by Ajora.

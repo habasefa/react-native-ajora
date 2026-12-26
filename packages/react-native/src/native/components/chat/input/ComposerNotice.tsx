@@ -45,10 +45,12 @@ function formatBytes(bytes: number): string {
 /** Says next to the text box what the last action there could not do. */
 export function ComposerNotice({
   text,
+  action,
   onDismiss,
   dismissLabel,
 }: {
   text: string;
+  action?: { label: string; onPress: () => void };
   onDismiss: () => void;
   dismissLabel: string;
 }) {
@@ -66,6 +68,18 @@ export function ComposerNotice({
       >
         {text}
       </Text>
+      {action ? (
+        <Pressable
+          onPress={action.onPress}
+          hitSlop={{ top: 13, bottom: 13 }}
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+        >
+          <Text style={[styles.action, { color: colors.error }]}>
+            {action.label}
+          </Text>
+        </Pressable>
+      ) : null}
       <Pressable
         onPress={onDismiss}
         hitSlop={13}
@@ -92,5 +106,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
+  },
+  action: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
   },
 });

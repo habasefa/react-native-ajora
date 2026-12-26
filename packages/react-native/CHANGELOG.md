@@ -6,6 +6,18 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+### Added
+
+- `disclaimerPlacement="above"` keeps the disclaimer just above the composer.
+
+### Changed
+
+- With `anchorLatestUserMessage`, regenerating an answer also moves its question
+  to the top, and the question stays there after a short answer instead of
+  dropping to the end of the list.
+- The composer in `AjoraSidebar` keeps clear of the home indicator and the
+  navigation bar.
+
 ## [0.2.1] - 2026-12-26
 
 ### Added

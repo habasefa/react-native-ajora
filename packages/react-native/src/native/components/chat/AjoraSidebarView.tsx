@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import BottomSheet, {
   useBottomSheetScrollableCreator,
 } from "@gorhom/bottom-sheet";
 import Ionicons from "@react-native-vector-icons/ionicons/static";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import AjoraChatView, { AjoraChatViewProps } from "./AjoraChatView";
 import { AjoraModalHeader } from "./AjoraModalHeader";
 import { renderSlot, SlotValue } from "../../lib/slots";
@@ -93,6 +94,8 @@ export function CollapsedInputBar({
 // ============================================================================
 
 const SNAP_POINTS = ["95%"];
+/** The part of the safe area that the margin below the composer may use. */
+const COVERED_BY_CHAT_MARGIN = 12;
 
 export function AjoraSidebarView({
   header,
@@ -107,6 +110,9 @@ export function AjoraSidebarView({
   const theme = useAjoraTheme();
 
   const bottomSheetRef = useRef<BottomSheet>(null);
+  // Null without a provider, which this sheet does not require.
+  const safeAreaBottom = useContext(SafeAreaInsetsContext)?.bottom ?? 0;
+  const bottomInset = Math.max(0, safeAreaBottom - COVERED_BY_CHAT_MARGIN);
 
   // Wire FlashList's scroll events into the BottomSheet so vertical pans
   // inside the message list scroll the list instead of dragging the sheet.
@@ -238,7 +244,9 @@ export function AjoraSidebarView({
           <View style={styles.sheetContent}>
             <View style={StyleSheet.absoluteFill}>
               {headerElement}
-              <View style={styles.chatContainer}>
+              <View
+                style={[styles.chatContainer, { paddingBottom: bottomInset }]}
+              >
                 <AjoraChatView
                   {...props}
                   scrollView={scrollViewSlot as AjoraChatViewProps["scrollView"]}

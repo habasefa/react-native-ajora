@@ -528,8 +528,9 @@ function AjoraChatViewInner({
   // FlashList footer: thinking indicator → run-error → suggestions.
   // Order matches the previous DOM order inside `AjoraChatMessageView` so
   // visual behavior is unchanged.
-  const showDisclaimer =
-    inputProps?.disclaimerPlacement === "list" &&
+  const disclaimerPlacement = inputProps?.disclaimerPlacement;
+  const showDisclaimerInList =
+    disclaimerPlacement === "list" &&
     lastMessage?.role === "assistant" &&
     !isRunning &&
     !error;
@@ -538,9 +539,13 @@ function AjoraChatViewInner({
       {BoundThinkingIndicator}
       {BoundRunErrorMessage}
       {BoundSuggestionView}
-      {showDisclaimer ? (
+      {showDisclaimerInList ? (
         <Text
-          style={[styles.disclaimer, { color: theme.colors.placeholder }]}
+          style={[
+            styles.disclaimer,
+            styles.disclaimerInList,
+            { color: theme.colors.placeholder },
+          ]}
         >
           {labels.chatDisclaimerText}
         </Text>
@@ -616,6 +621,17 @@ function AjoraChatViewInner({
           </View>
         )}
         <View style={styles.bottomContainer}>
+          {disclaimerPlacement === "above" && !isEmpty ? (
+            <Text
+              style={[
+                styles.disclaimer,
+                styles.disclaimerAbove,
+                { color: theme.colors.placeholder },
+              ]}
+            >
+              {labels.chatDisclaimerText}
+            </Text>
+          ) : null}
           <ComposerFooterContext.Provider value={setComposerFooterHeight}>
             {BoundInput}
           </ComposerFooterContext.Provider>
@@ -662,9 +678,14 @@ const styles = StyleSheet.create({
   },
   disclaimer: {
     fontSize: 12,
-    marginTop: 12,
     paddingHorizontal: 16,
     textAlign: "center",
+  },
+  disclaimerInList: {
+    marginTop: 12,
+  },
+  disclaimerAbove: {
+    paddingVertical: 6,
   },
   bottomContainer: {
     backgroundColor: "transparent",

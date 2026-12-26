@@ -1134,6 +1134,22 @@ describe("chat options", () => {
     pending.mockRestore();
   });
 
+  it("keeps the disclaimer above the composer while answers come and go", async () => {
+    agent.script = failBeforeStart;
+    agent.messages = history();
+    await renderChat(
+      <App
+        labels={{ chatDisclaimerText: disclaimer }}
+        inputProps={{ disclaimerPlacement: "above" }}
+      />,
+    );
+    expect(screen.getByText(disclaimer)).toBeTruthy();
+
+    type("next");
+    await pressSend();
+    expect(screen.getByText(disclaimer)).toBeTruthy();
+  });
+
   it("shows the disclaimer of the conversation only below an answer", async () => {
     agent.script = failBeforeStart;
     agent.messages = history();

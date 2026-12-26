@@ -91,9 +91,10 @@ export interface AjoraChatInputProps {
   /** Shrink to a single row while the composer is empty and not focused. Has no
    *  effect with a custom `textInput`. */
   compactWhenIdle?: boolean;
-  /** `"input"` keeps the disclaimer under the composer. `"list"` shows it after
-   *  a finished answer, where it scrolls with the conversation. */
-  disclaimerPlacement?: "input" | "list";
+  /** `"input"` keeps the disclaimer under the composer and `"above"` just above
+   *  it, once there are messages. `"list"` shows it after a finished answer,
+   *  where it scrolls with the conversation. */
+  disclaimerPlacement?: "input" | "above" | "list";
   /**
    * Callback when message is submitted. The composer clears itself right
    * away; if the message turns out not to be accepted, call `restore` to put

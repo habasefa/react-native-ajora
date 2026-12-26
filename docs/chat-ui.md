@@ -218,7 +218,7 @@ Other options change its shape or replace one part of it:
 - `compactWhenIdle` shrinks the composer to one row while it is empty and not
   focused.
 - `disclaimerPlacement="list"` shows the disclaimer once, below the latest
-  finished answer.
+  finished answer. `"above"` keeps it just above the composer.
 - `attachmentOptions` changes the choices in the attachment sheet.
   `attachmentPicker` replaces the sheet; files chosen through its `onSelect` are
   still checked and uploaded by Ajora.
@@ -323,7 +323,8 @@ dragging back, the scroll-to-bottom button, or a new message starts it again.
 Set `autoScroll={false}` to turn following off.
 
 To show each new question at the top with room below it for the answer, set
-`anchorLatestUserMessage`. The room is removed when the run ends:
+`anchorLatestUserMessage`. Regenerating an answer does the same. The question
+stays there after a short answer, until the next one:
 
 ```tsx
 <AjoraChat scrollView={{ anchorLatestUserMessage: true }} />

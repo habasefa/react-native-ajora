@@ -34,6 +34,10 @@ vi.mock("@gorhom/bottom-sheet", () => ({
   useBottomSheetScrollableCreator: () => () => null,
 }));
 
+vi.mock("react-native-safe-area-context", () => ({
+  SafeAreaInsetsContext: React.createContext({ bottom: 34 }),
+}));
+
 vi.mock("@react-native-vector-icons/ionicons/static", () => ({
   default: () => null,
 }));

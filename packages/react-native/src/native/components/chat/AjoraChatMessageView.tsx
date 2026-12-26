@@ -68,6 +68,7 @@ const MemoizedAssistantMessage = React.memo(
   }: {
     message: AjoraAssistantMessage;
     messages: Message[];
+    /** Whether the run is about this answer, not about a later question. */
     isRunning: boolean;
     onRegenerate?: (message: AssistantMessage) => void;
     slot?: AjoraChatMessageViewProps["assistantMessage"];
@@ -126,11 +127,7 @@ const MemoizedAssistantMessage = React.memo(
       }
     }
 
-    const nextIsLatest =
-      nextProps.messages[nextProps.messages.length - 1]?.id ===
-      nextProps.message.id;
-    if (nextIsLatest && prevProps.isRunning !== nextProps.isRunning)
-      return false;
+    if (prevProps.isRunning !== nextProps.isRunning) return false;
 
     if (!sameSlot(prevProps.slot, nextProps.slot)) return false;
     if (prevProps.onRegenerate !== nextProps.onRegenerate) return false;
@@ -332,9 +329,10 @@ export function useRenderMessage({
   const { renderActivityMessage } = useRenderActivityMessage();
   const handleRegenerate = useLatestCallback(onRegenerate);
   const handleLongPress = useLatestCallback(onMessageLongPress);
+  const questionIndex = messages.map(({ role }) => role).lastIndexOf("user");
 
   return React.useCallback(
-    (message: Message, _index: number): React.ReactElement | null => {
+    (message: Message, index: number): React.ReactElement | null => {
       const parts: React.ReactElement[] = [];
       const guard = (key: string, element: React.ReactElement) => (
         <MessageBoundary key={key} message={message} isRunning={isRunning}>
@@ -362,11 +360,13 @@ export function useRenderMessage({
             <MemoizedAssistantMessage
               message={message as AssistantMessage}
               messages={messages}
-              isRunning={isRunning}
+              isRunning={isRunning && index > questionIndex}
               onRegenerate={handleRegenerate}
               slot={assistantMessage}
               textRenderer={assistantTextRenderer ?? textRenderer}
-            isCutOff={isLastAnswerCutOff && message === messages[messages.length - 1]}
+              isCutOff={
+                isLastAnswerCutOff && message === messages[messages.length - 1]
+              }
             />,
           ),
         );
@@ -414,6 +414,7 @@ export function useRenderMessage({
       assistantMessage,
       userMessage,
       messages,
+      questionIndex,
       isRunning,
       isLastAnswerCutOff,
       handleRegenerate,

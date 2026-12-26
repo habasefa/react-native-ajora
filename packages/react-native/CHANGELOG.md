@@ -29,6 +29,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
   off the screen: the keyboard covers the empty space below it first.
 - What the agent thought stays with its answer. Before, it was gone when the
   answer was finished, until the chat was opened again.
+- The thoughts and buttons of an answer stay when the next question is sent. An
+  own `assistantMessage` now gets `isRunning` only for the answer in progress.
 - An answer that the server sends again after a lost connection is drawn at once
   instead of token by token.
 

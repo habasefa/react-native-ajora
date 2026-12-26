@@ -278,6 +278,27 @@ describe("message view slots", () => {
     expect(models).toEqual(["model-b"]);
   });
 
+  it("keeps the thoughts and buttons of an answer when the next one starts", async () => {
+    agent.messages = [
+      message("u1", "user", "hello"),
+      message("r1", "reasoning", "Hm"),
+      message("a1", "assistant", "Hi"),
+    ];
+    const { rerender } = await renderChat(<App />);
+    const expectComplete = () => {
+      expect(screen.getByText("Thoughts")).toBeTruthy();
+      expect(screen.getByLabelText("Regenerate")).toBeTruthy();
+    };
+    expectComplete();
+    type("next");
+    await pressSend();
+    expect(screen.getByLabelText(/^Stop/)).toBeTruthy();
+    expectComplete();
+    // Whatever makes the answer draw again, such as another text renderer.
+    rerender(<App textRenderer={({ content }: any) => <p>{content}</p>} />);
+    expectComplete();
+  });
+
   it("does not re-render finished rows for every streamed token", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;

@@ -2,11 +2,17 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "paths": {
       "@ajora/server": ["./packages/server/src/index.ts"],
       "@ajora/server/*": ["./packages/server/src/*"],
       "@ajora/postgres": ["./packages/postgres/src/index.ts"]
     }
   },
-  "include": ["packages/server/src", "packages/postgres/src", "tests"]
+  "include": [
+    "packages/server/src",
+    "packages/postgres/src",
+    "tests",
+    "example-server"
+  ]
 }

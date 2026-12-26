@@ -8,8 +8,10 @@ runtime and shows the default chat.
 - Node.js 22+
 - Xcode or Android Studio. The app has native modules that Expo Go does not
   include, so it runs as a development build.
-- A running server with an agent named `default`, such as the one in the
-  [`@ajora/server` guide](../packages/server/README.md)
+- A running server with an agent named `default`. Without one, run
+  `npm install && npm run demo` in the repository's root folder: it starts the
+  [demo agent](../example-server/demo-agent.ts), which needs no model or key. For
+  your own, see the [`@ajora/server` guide](../packages/server/README.md).
 
 ## Setup
 

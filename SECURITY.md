@@ -2,8 +2,8 @@
 
 ## Supported versions
 
-Security fixes go into the latest published release of each package. Older
-releases may not receive patches.
+Ajora is pre-1.0. Security fixes are made on the active `dev` branch and the
+latest published release. Older minor releases may not receive patches.
 
 ## Reporting a vulnerability
 
@@ -37,7 +37,7 @@ permission to use.
 
 The maintainer will acknowledge a report as soon as practical, validate the
 impact, coordinate a fix, and publish an advisory when appropriate. Response
-times are best-effort.
+times are best-effort for this pre-1.0 project.
 
 ## Scope reminders
 

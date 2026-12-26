@@ -6,7 +6,7 @@ This reference describes the public entry point:
 import { AjoraChat, useAgent } from "@ajora/react-native";
 ```
 
-TypeScript definitions in the installed package are the
+Ajora is pre-1.0. TypeScript definitions in the installed package are the
 canonical source when a type and this guide differ.
 
 ## Components

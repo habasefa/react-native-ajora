@@ -18,6 +18,9 @@ project follows semantic versioning where practical during the pre-1.0 period.
   `binary`. `@ajora/server` takes both. Other servers have to understand AG-UI
   1.x. An app that builds messages itself has to use the new parts.
 - `ThinkingBlock.startedAt` can be missing.
+- `useAgent` redraws a component at most 30 times per second while an answer
+  arrives, and no longer vibrates with it; `AjoraChat` does that. An own chat
+  can call `impactLight` of `useAjoraHaptics` when its messages change.
 
 ### Added
 
@@ -27,6 +30,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
   comes from the history. Until then the chat shows "Reconnecting…"; the label is
   `chatLoadingReconnecting`. An own interface can use `useIsReconnecting`. Needs
   `@ajora/server`, or a server with the same `connect` route.
+- `useAgentMessages` returns the messages for an own chat screen: text appears at
+  an even pace, and messages stay the same objects until they change.
 - A connection that died without an error, for example after a change of
   networks, is noticed after 40 seconds, if the server sends heartbeats.
 
@@ -48,7 +53,9 @@ project follows semantic versioning where practical during the pre-1.0 period.
 ### Changed
 
 - Streaming an answer takes less than half the processor time, most of all in
-  long chats.
+  long chats. The chat redraws at most 30 times per second instead of for every
+  token, and less often on a phone that is slow to draw, so that typing and
+  scrolling stay smooth. Text that arrives in bursts appears evenly.
 - With `anchorLatestUserMessage`, regenerating an answer also moves its question
   to the top, and the question stays there after a short answer instead of
   dropping to the end of the list.

@@ -1,5 +1,6 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { useAgent } from "./use-agent";
+import { useMemo } from "react";
+import { useAgent, UseAgentUpdate } from "./use-agent";
+import { useAgentMessages } from "./use-agent-messages";
 import { toThinkingBlock } from "../lib/shown-messages";
 import type { LiveThinkingState } from "../types/thinking";
 
@@ -17,28 +18,15 @@ const IDLE: LiveThinkingState = { text: "", isActive: false };
 export function useLiveThinking({
   agentId,
 }: UseLiveThinkingProps = {}): LiveThinkingState {
-  const { agent } = useAgent({ agentId, updates: [] });
-
-  const subscribe = useCallback(
-    (onChange: () => void) => {
-      const { unsubscribe } = agent.subscribe({
-        onMessagesChanged: onChange,
-        onRunFinalized: onChange,
-        onRunFailed: onChange,
-      });
-      return unsubscribe;
-    },
-    [agent],
-  );
-  // A message that did not change stays the same object.
-  const getThought = () => {
-    if (!agent.isRunning) return undefined;
-    let index = agent.messages.length - 1;
-    while (agent.messages[index]?.subagentRunId) index--;
-    const last = agent.messages[index];
-    return last?.role === "reasoning" ? last : undefined;
-  };
-  const thought = useSyncExternalStore(subscribe, getThought, getThought);
+  const { agent } = useAgent({
+    agentId,
+    updates: [UseAgentUpdate.OnRunStatusChanged],
+  });
+  const messages = useAgentMessages({ agentId });
+  const last = agent.isRunning
+    ? messages.filter(({ subagentRunId }) => !subagentRunId).at(-1)
+    : undefined;
+  const thought = last?.role === "reasoning" ? last : undefined;
 
   return useMemo(() => {
     if (!thought) return IDLE;

@@ -29,6 +29,10 @@ vi.mock("react-native-safe-area-context", async () => (await import("./native-mo
 vi.mock("react-native-controlled-mentions", async () => (await import("./native-mocks")).mentions);
 vi.mock("@react-native-vector-icons/ionicons/static", async () => (await import("./native-mocks")).icon);
 vi.mock("react-native-lightbox-v2", () => ({ default: ({ children }: any) => children }));
+const impactAsync = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../../lib/optional-haptics", () => ({
+  haptics: { impactAsync, ImpactFeedbackStyle: { Light: "light" } },
+}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("../AjoraChatEmptyState", () => ({
   default: () => <div data-testid="empty-state" />,
@@ -331,7 +335,7 @@ describe("message view slots", () => {
       });
     }
 
-    expect(screen.getByText("one two three")).toBeTruthy();
+    expect(await screen.findByText("one two three")).toBeTruthy();
     expect(renders).not.toContain("a1");
   });
 });
@@ -1102,6 +1106,25 @@ describe("chat options", () => {
     }
   });
 
+  it("ticks while an answer to a question is written, if haptics are on", async () => {
+    await renderChat(<App provider={{ preferences: { hapticsEnabled: true } }} />);
+    impactAsync.mockClear();
+    const stream = new Subject<BaseEvent>();
+    agent.script = () => stream;
+    type("hi");
+    await pressSend();
+    expect(impactAsync).not.toHaveBeenCalled();
+    await act(async () => {
+      for (const event of [
+        { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" },
+        { type: EventType.TEXT_MESSAGE_START, messageId: "a1", role: "assistant" },
+      ]) {
+        stream.next(event as any);
+      }
+    });
+    await waitFor(() => expect(impactAsync).toHaveBeenCalledWith("light"));
+  });
+
   it("tells a custom text renderer when the answer is still being written", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;
@@ -1123,7 +1146,7 @@ describe("chat options", () => {
         stream.next(event as any);
       }
     });
-    expect(screen.getByText("hello…")).toBeTruthy();
+    expect(await screen.findByText("hello…")).toBeTruthy();
 
     await act(async () => {
       stream.next({ type: EventType.TEXT_MESSAGE_END, messageId: "a1" } as any);

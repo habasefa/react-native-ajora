@@ -1,4 +1,6 @@
 import { useAgent } from "../../hooks/use-agent";
+import { useAgentMessages } from "../../hooks/use-agent-messages";
+import { useAjoraHaptics } from "../../hooks/use-haptics";
 import { useIsReconnecting } from "../../hooks/use-is-reconnecting";
 import { useHistory } from "../../hooks/use-history";
 import { useSuggestions } from "../../hooks/use-suggestions";
@@ -227,6 +229,7 @@ function AjoraChatInner({
   );
 
   const { agent } = useAgent({ agentId: resolvedAgentId });
+  const messages = useAgentMessages({ agentId: resolvedAgentId });
   const isReconnecting = useIsReconnecting({ agentId: resolvedAgentId });
   const { ajora } = useAjora();
 
@@ -700,13 +703,18 @@ function AjoraChatInner({
   );
 
   const providedStopHandler = providedInputProps?.onStop;
-  const hasMessages = agent.messages.length > 0;
+  const hasMessages = messages.length > 0;
   // Gate the stop button on user-initiated sends only. `agent.isRunning`
   // also flips true during `connectAgent`'s thread-attach stream, which is
   // not something the user should be able to "stop" from the input.
   // An app that starts a run itself declares it with `inputProps.isRunning`.
   const isResponding = isSending || providedInputProps?.isRunning === true;
   const shouldAllowStop = isResponding && hasMessages;
+  const { impactLight } = useAjoraHaptics();
+  useEffect(() => {
+    if (isResponding && messages.at(-1)?.role === "assistant") impactLight();
+  }, [isResponding, messages, impactLight]);
+
   const effectiveStopHandler = shouldAllowStop
     ? (providedStopHandler ?? stopCurrentRun)
     : providedStopHandler;
@@ -733,13 +741,11 @@ function AjoraChatInner({
     ? "processing"
     : (finalInputProps.mode ?? "input");
 
-  // The agent adds to its own array, so a memo of it would never see a change.
-  const messages = [...agent.messages];
-
-  const finalProps = merge(mergedProps, {
+  const finalProps = {
+    ...mergedProps,
     messages,
     inputProps: finalInputProps,
-  }) as AjoraChatViewProps;
+  } as AjoraChatViewProps;
 
   // Always create a provider with merged values
   // This ensures priority: props > existing config > defaults

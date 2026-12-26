@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from "react";
-import { render, cleanup, act } from "@testing-library/react";
+import { render, cleanup, act, waitFor } from "@testing-library/react";
 import { useLiveThinking } from "../use-live-thinking";
 import { useAjora } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
@@ -74,7 +74,7 @@ describe("useLiveThinking", () => {
     metadata,
   });
 
-  it("shows what the agent thinks until its answer starts", () => {
+  it("shows what the agent thinks until its answer starts", async () => {
     render(<TestComponent />);
     expect(renderedState).toEqual({ text: "", isActive: false });
 
@@ -83,14 +83,20 @@ describe("useLiveThinking", () => {
     expect(renderedState).toEqual({ title: "Plan", text: "", isActive: true });
 
     act(() => agent.show(thought("hi", { title: "Plan", startedAt: 1 })));
-    expect(renderedState).toMatchObject({ text: "hi", isActive: true });
+    await waitFor(() =>
+      expect(renderedState).toMatchObject({ text: "hi", isActive: true }),
+    );
 
     const done = thought("hi", { title: "Plan", startedAt: 1, endedAt: 2 });
     act(() => agent.show(done));
-    expect(renderedState).toMatchObject({ text: "hi", isActive: false });
+    await waitFor(() =>
+      expect(renderedState).toMatchObject({ text: "hi", isActive: false }),
+    );
 
     act(() => agent.show(done, { id: "x", role: "assistant", content: "" }));
-    expect(renderedState).toEqual({ text: "", isActive: false });
+    await waitFor(() =>
+      expect(renderedState).toEqual({ text: "", isActive: false }),
+    );
   });
 
   it("shows nothing when the run ended while the agent was thinking", () => {

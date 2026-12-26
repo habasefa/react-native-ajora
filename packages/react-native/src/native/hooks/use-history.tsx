@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AjoraError, DEFAULT_AGENT_ID } from "../../shared";
 import { AjoraCoreRuntimeConnectionStatus } from "../../core";
 import { useAjora } from "../providers/AjoraProvider";
-import { useAgent } from "./use-agent";
+import { useAgent, type UseAgentProps } from "./use-agent";
+
+const NO_UPDATES: UseAgentProps["updates"] = [];
 
 export interface UseHistoryProps {
   /** Agent to load history for. Defaults to `DEFAULT_AGENT_ID`. */
@@ -59,7 +61,10 @@ export function useHistory({
 }: UseHistoryProps): UseHistoryResult {
   const resolvedAgentId = agentId ?? DEFAULT_AGENT_ID;
   const { ajora } = useAjora();
-  const { agent } = useAgent({ agentId: resolvedAgentId });
+  const { agent } = useAgent({
+    agentId: resolvedAgentId,
+    updates: NO_UPDATES,
+  });
 
   const [isLoading, setIsLoading] = useState(false);
   // The last thread whose first page arrived or failed.

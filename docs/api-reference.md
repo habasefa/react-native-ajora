@@ -218,6 +218,20 @@ useAgent(options?: {
 - `OnStateChanged`
 - `OnRunStatusChanged`
 
+While an answer arrives, the component redraws at most 30 times per second.
+
+### `useAgentMessages`
+
+```ts
+useAgentMessages(options?: { agentId?: string }): Message[]
+```
+
+The messages for a chat screen of your own. Text appears at an even pace while
+an answer arrives, and the array and its messages stay the same objects until
+they change, so rows can be wrapped in `React.memo`. Do not change them; use
+`agent.setMessages` or `agent.addMessage`. `agent.messages` has everything that
+arrived so far, also what is not shown yet.
+
 ### `useAgentContext`
 
 ```ts

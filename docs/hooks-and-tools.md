@@ -17,6 +17,7 @@ the active chat configuration also need to be beneath `AjoraChat`,
 | `useConfigureSuggestions`  | Registers dynamic or static suggestion configuration            |
 | `useHistory`               | Loads and paginates persisted thread messages                   |
 | `useThreads`               | Lists and creates threads on servers that expose the thread API |
+| `useAgentMessages`         | Returns the messages for a chat screen of your own              |
 | `useLiveThinking`          | Reads the current in-flight thinking stream                     |
 | `useAttachmentUploader`    | Owns upload validation, cancellation, progress, and retry state |
 | `useAjoraHaptics`          | Provides preference-gated native haptic callbacks               |
@@ -27,19 +28,25 @@ the active chat configuration also need to be beneath `AjoraChat`,
 ## Read an agent
 
 ```tsx
-import { UseAgentUpdate, useAgent } from "@ajora/react-native";
+import {
+  UseAgentUpdate,
+  useAgent,
+  useAgentMessages,
+} from "@ajora/react-native";
 import { Text } from "react-native";
 
-export function MessageCount() {
+export function Status() {
+  const messages = useAgentMessages({ agentId: "default" });
   const { agent } = useAgent({
     agentId: "default",
-    updates: [
-      UseAgentUpdate.OnMessagesChanged,
-      UseAgentUpdate.OnRunStatusChanged,
-    ],
+    updates: [UseAgentUpdate.OnRunStatusChanged],
   });
 
-  return <Text>{agent.messages.length} messages</Text>;
+  return (
+    <Text>
+      {messages.length} messages{agent.isRunning ? ", answering" : ""}
+    </Text>
+  );
 }
 ```
 

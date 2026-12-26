@@ -3,6 +3,13 @@
 All notable changes to `@ajora/server` will be documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Proxies are told not to compress answers. Compression could hold back the end
+  of a large event, such as a tool result, until the next event came.
+
 ## [0.1.1] - 2026-12-25
 
 - The npm page links to the source, and the guide names `@ajora/react-native`.

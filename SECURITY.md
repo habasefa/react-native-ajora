@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Ajora is pre-1.0. Security fixes are made on the active `dev` branch and the
+Ajora is pre-1.0. Security fixes are made on the `master` branch and the
 latest published release. Older minor releases may not receive patches.
 
 ## Reporting a vulnerability

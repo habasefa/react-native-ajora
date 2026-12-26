@@ -6,8 +6,9 @@ import {
   RunAgentResult,
   Tool,
   ToolCall,
-} from "@ag-ui/client";
+} from "../../ag-ui";
 import { AjoraError, randomUUID, logger } from "../../shared";
+import { mergeHistory } from "../utils/merge-history";
 import { toRunError } from "../utils/run-error";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { AjoraCoreErrorCode, type AjoraCoreFriendsAccess } from "./core-types";
@@ -24,6 +25,12 @@ export interface AjoraCoreConnectAgentParams {
   agent: AbstractAgent;
   /** Optional model ID to forward to the runtime as `model` in forwardedProps */
   modelId?: string;
+}
+
+export interface AjoraCoreHasMessageParams {
+  agent: AbstractAgent;
+  threadId: string;
+  messageId: string;
 }
 
 export interface AjoraCoreLoadHistoryParams {
@@ -47,6 +54,9 @@ export const DEFAULT_MAX_FOLLOW_UP_RUNS = 25;
 
 const STOPPED_TOOL_ERROR =
   "The run was stopped before this tool call completed. Do not assume that it succeeded.";
+
+const INTERRUPTED_TOOL_ERROR =
+  "The app was closed before this tool call completed. It is unknown whether it did its work.";
 
 /**
  * Everything that belongs to one run started by the app: the run itself, the
@@ -189,6 +199,10 @@ export class RunHandler {
     }
 
     const session = this.startSession(agent, modelId);
+    const liveCallIds = new Set<string>();
+    const liveCalls = agent.subscribe({
+      onToolCallStartEvent: ({ event }) => void liveCallIds.add(event.toolCallId),
+    });
     try {
       let runAgentResult: RunAgentResult;
       try {
@@ -217,8 +231,20 @@ export class RunHandler {
         );
       }
 
-      return await this.processAgentResult(session, runAgentResult);
+      // History that arrived meanwhile counts as new too. Its tools may have run
+      // before the app was closed.
+      const newMessages = runAgentResult.newMessages.filter(
+        (message) =>
+          message.role !== "assistant" ||
+          !message.toolCalls?.length ||
+          message.toolCalls.some(({ id }) => liveCallIds.has(id)),
+      );
+      return await this.processAgentResult(session, {
+        ...runAgentResult,
+        newMessages,
+      });
     } finally {
+      liveCalls.unsubscribe();
       this.endSession(session);
     }
   }
@@ -227,8 +253,8 @@ export class RunHandler {
    * Load persisted history for a thread and merge it into the agent's
    * in-memory `messages` array.
    *
-   * - When `beforeMessageId` is omitted (initial load): replaces the agent's
-   *   messages with the fetched page. Existing messages are discarded.
+   * - When `beforeMessageId` is omitted (initial load): merges the fetched page
+   *   with the messages that the agent has already.
    * - When `beforeMessageId` is provided (load earlier): prepends the fetched
    *   page to the existing messages, deduplicating by id so a stale cursor
    *   never produces duplicates.
@@ -265,21 +291,13 @@ export class RunHandler {
       if (signal?.aborted) return response;
 
       if (beforeMessageId === undefined) {
-        // Initial load: merge server history with any messages the agent
-        // already has (e.g., from a connect() that finished first or a
-        // user-typed message). Server messages come first (they're older),
-        // then any local-only messages that aren't in the server response.
-        // On a reload, pages that were loaded earlier are older still.
+        if (!agent.isRunning) {
+          agent.pendingInterrupts = response.interrupts ?? [];
+        }
         if (response.messages.length > 0) {
-          const existing = agent.messages ?? [];
-          const serverIds = new Set(response.messages.map((m) => m.id));
-          const firstShared = existing.findIndex((m) => serverIds.has(m.id));
-          const isLocal = (m: Message) => !serverIds.has(m.id);
-          agent.setMessages([
-            ...existing.slice(0, Math.max(0, firstShared)),
-            ...response.messages,
-            ...existing.slice(Math.max(0, firstShared)).filter(isLocal),
-          ]);
+          agent.setMessages(
+            mergeHistory(agent.messages ?? [], response.messages),
+          );
         }
       } else if (response.messages.length > 0) {
         // Load earlier: prepend, deduping by id.
@@ -333,6 +351,89 @@ export class RunHandler {
       return await this.runSession(session);
     } finally {
       this.endSession(session);
+    }
+  }
+
+  /**
+   * Ask again what the user had not answered when the app was closed: the calls
+   * of tools with `waitsForUser` since the last question. The agent then goes on
+   * with the answers, as if the app had been open all the time.
+   *
+   * Returns `undefined` if there is nothing to answer.
+   */
+  resumeToolCalls({
+    agent,
+    modelId,
+  }: AjoraCoreRunAgentParams): Promise<RunAgentResult> | undefined {
+    if (agent.isRunning) return undefined;
+    const messages = agent.messages ?? [];
+    const start = messages.map(({ role }) => role).lastIndexOf("user") + 1;
+    const answered = new Set(
+      messages.map((m) => (m.role === "tool" ? m.toolCallId : undefined)),
+    );
+    const open = messages
+      .slice(start)
+      .flatMap((message) =>
+        message.role === "assistant"
+          ? (message.toolCalls ?? []).map((call) => ({ message, call }))
+          : [],
+      )
+      .filter(({ call }) => !answered.has(call.id));
+    const waitsForUser = ({ call }: (typeof open)[number]) =>
+      this.getTool({ toolName: call.function.name, agentId: agent.agentId })
+        ?.waitsForUser === true;
+    if (!open.some(waitsForUser)) return undefined;
+    for (const { executedToolCallIds } of this._sessions.get(agent) ?? []) {
+      if (open.some(({ call }) => executedToolCallIds.has(call.id))) {
+        return undefined;
+      }
+    }
+
+    // The model must hear of every call, but these may have done their work.
+    for (const item of open) {
+      if (waitsForUser(item)) continue;
+      insertToolResult(
+        agent,
+        item.message.id,
+        item.call.id,
+        `Error: ${INTERRUPTED_TOOL_ERROR}`,
+      );
+    }
+    const newMessages = agent.messages.slice(start);
+    const session = this.startSession(agent, modelId);
+    // Stopping leaves none of them open.
+    for (const { id } of newMessages) session.priorMessageIds.delete(id);
+    return this.processAgentResult(session, {
+      result: undefined,
+      newMessages,
+    }).finally(() => this.endSession(session));
+  }
+
+  /**
+   * Whether the server has a message, e.g. one that was sent just before the
+   * app was closed. Rejects if that cannot be known. The server may store a
+   * question only once it is answered, so ask when no run is active.
+   */
+  async hasMessage({
+    agent,
+    threadId,
+    messageId,
+  }: AjoraCoreHasMessageParams): Promise<boolean> {
+    if (!(agent instanceof ProxiedAjoraRuntimeAgent)) {
+      // Nobody else keeps the messages of such an agent.
+      return (
+        agent.threadId === threadId &&
+        agent.messages.some(({ id }) => id === messageId)
+      );
+    }
+    agent.headers = { ...this.core.headers };
+    try {
+      const { messages } = await agent.fetchHistory({ threadId });
+      return messages.some(({ id }) => id === messageId);
+    } catch (cause) {
+      const error = AjoraError.from(cause);
+      if (error.status === 404) return false;
+      throw error;
     }
   }
 
@@ -448,6 +549,9 @@ export class RunHandler {
       };
     }
 
+    // A question of the agent, e.g. for an approval, is open until the next
+    // run. AG-UI refuses a run that leaves one unanswered.
+    agent.pendingInterrupts = [];
     session.hasRunError = false;
     session.failure = undefined;
     let runAgentResult: RunAgentResult;

@@ -12,7 +12,7 @@ import type {
   NativeSyntheticEvent,
 } from "react-native";
 import type { FlashListRef } from "@shopify/flash-list";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "../../ag-ui";
 
 /** Within this distance of the end, the scroll-to-bottom button is hidden. */
 const AT_BOTTOM_DISTANCE = 100;
@@ -43,6 +43,9 @@ export interface UseChatScrollOptions {
   /** Vertical padding of the list content. */
   topInset?: number;
   bottomInset?: number;
+  isKeyboardOpen?: () => boolean;
+  /** Called with the height that is in view, but empty, below the content. */
+  onEmptySpaceChange?: (height: number) => void;
 }
 
 export interface UseChatScrollResult {
@@ -82,6 +85,8 @@ export function useChatScroll({
   isStreaming = false,
   topInset = 0,
   bottomInset = 0,
+  isKeyboardOpen,
+  onEmptySpaceChange,
 }: UseChatScrollOptions): UseChatScrollResult {
   const userId = latestUserId(messages);
   /** True from sending or regenerating until the first part of the answer. */
@@ -147,10 +152,30 @@ export function useChatScroll({
     });
   }, []);
 
+  const emptySpace = useRef(0);
+  const updateEmptySpace = () => {
+    const { viewport, content, spacer, offset } = metrics.current;
+    // While following, the list is on its way to the end.
+    const end = Math.max(0, content - viewport);
+    const isOpen = isKeyboardOpen?.() ?? false;
+    const bottom = viewport + (following.current || isOpen ? end : offset);
+    let height = Math.max(0, bottom - (content - spacer));
+    // An open keyboard covers this space already. It may only shrink then, or
+    // scrolling would also move the list itself.
+    if (isOpen && !following.current) {
+      height = Math.min(height, emptySpace.current);
+    }
+    if (height === emptySpace.current) return;
+    emptySpace.current = height;
+    onEmptySpaceChange?.(height);
+  };
+
   const reconcile = () => {
     const list = scrollViewRef.current;
     const size = metrics.current;
     if (!list || size.viewport <= 0) return;
+    // In between, the height of the content does not have the new space yet.
+    if (Math.abs(size.spacer - bottomSpacer) <= 1) updateEmptySpace();
 
     const lastIndex = messages.length - 1;
     const userIndex = anchorLatestUserMessage
@@ -230,7 +255,8 @@ export function useChatScroll({
     }
 
     if (!isPositioned && !needsLayout) {
-      const isResting = !enabled || (distance <= 1 && settled.current.end === end);
+      const isResting =
+        !enabled || (distance <= 1 && settled.current.end === end);
       settled.current = {
         end,
         frames: isResting ? settled.current.frames + 1 : 0,
@@ -248,7 +274,8 @@ export function useChatScroll({
     if (shouldFollow || explicitScroll.current) {
       const animated = animateNext.current;
       if (animated) retries.current = 0;
-      else if (requestedEnd.current !== end) retries.current = MAX_SCROLL_RETRIES;
+      else if (requestedEnd.current !== end)
+        retries.current = MAX_SCROLL_RETRIES;
       else if (retries.current > 0) retries.current--;
       requestedEnd.current = end;
       gestureStarted.current = false;
@@ -343,7 +370,7 @@ export function useChatScroll({
       );
       if (interacting.current) {
         // Only the reader moves the list now.
-      } else if (following.current) {
+      } else {
         // The platform moves the list by itself when content briefly shrinks.
         schedule();
       }

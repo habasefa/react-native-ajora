@@ -1,6 +1,6 @@
 import * as React from "react";
 import { useRenderToolCall } from "../../hooks/use-render-tool-call";
-import { AssistantMessage, Message, ToolMessage } from "@ag-ui/core";
+import { AssistantMessage, Message, ToolMessage } from "../../../ag-ui";
 
 export type AjoraChatToolCallsViewProps = {
   message: AssistantMessage;

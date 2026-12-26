@@ -1,4 +1,4 @@
-import { AbstractAgent, Context, Tool } from "@ag-ui/client";
+import { AbstractAgent, Context, Tool } from "../../ag-ui";
 import type { SuggestionsConfig, Suggestion } from "../types";
 import type { AjoraError, RuntimeModelInfo } from "../../shared";
 
@@ -22,6 +22,7 @@ export enum AjoraCoreErrorCode {
   THREAD_REQUEST_FAILED = "thread_request_failed",
   /** A component of the chat threw while rendering. */
   RENDER_FAILED = "render_failed",
+  STORAGE_FAILED = "storage_failed",
 }
 
 // ============================================================================

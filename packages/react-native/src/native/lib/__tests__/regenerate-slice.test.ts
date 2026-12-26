@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { Message } from "@ag-ui/core";
+import { Message } from "../../../ag-ui";
 import { computeRegenerateSlice } from "../regenerate-slice";
 
 const user = (id: string, content = id): Message => ({

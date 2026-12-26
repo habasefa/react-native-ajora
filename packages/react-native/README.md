@@ -77,7 +77,7 @@ for the required Expo plugin configuration and bare React Native setup.
 
 ```tsx
 import { GestureHandlerRootView } from "react-native-gesture-handler";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   AjoraChat,
   AjoraProvider,
@@ -96,16 +96,15 @@ export default function App() {
       <SafeAreaProvider>
         <AjoraProvider runtimeUrl={runtimeUrl}>
           <AjoraThemeProvider>
-            <SafeAreaView style={{ flex: 1 }}>
-              <AjoraChat
-                agentId="default"
-                labels={{
-                  chatEmptyStateTitle: "How can I help?",
-                  chatEmptyStateSubtitle:
-                    "Ask a question or choose a suggestion below.",
-                }}
-              />
-            </SafeAreaView>
+            <AjoraChat
+              agentId="default"
+              safeAreaEdges={["top", "bottom"]}
+              labels={{
+                chatEmptyStateTitle: "How can I help?",
+                chatEmptyStateSubtitle:
+                  "Ask a question or choose a suggestion below.",
+              }}
+            />
           </AjoraThemeProvider>
         </AjoraProvider>
       </SafeAreaProvider>

@@ -1,7 +1,8 @@
 import * as React from "react";
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
 import { AjoraCoreErrorCode } from "../../../core";
-import { dedupeMessagesById } from "../../lib/dedupe-messages";
+import type { AjoraAssistantMessage } from "../../types/thinking";
+import { toShownMessages } from "../../lib/shown-messages";
 import { renderSlot, shallowEqual, WithSlots } from "../../lib/slots";
 import AjoraChatAssistantMessage from "./AjoraChatAssistantMessage";
 import AjoraChatUserMessage from "./AjoraChatUserMessage";
@@ -11,7 +12,7 @@ import {
   AssistantMessage,
   Message,
   UserMessage,
-} from "@ag-ui/core";
+} from "../../../ag-ui";
 import { useRenderActivityMessage, useRenderCustomMessages } from "../../hooks";
 import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
 import {
@@ -21,6 +22,7 @@ import {
 import { useAjora } from "../../providers/AjoraProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { AjoraRenderBoundary } from "../AjoraRenderBoundary";
+import { useIsWaiting } from "../../hooks/use-is-waiting";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
 import type { AjoraTextRenderer } from "../../types";
 
@@ -65,8 +67,9 @@ const MemoizedAssistantMessage = React.memo(
     textRenderer,
     isCutOff,
   }: {
-    message: AssistantMessage;
+    message: AjoraAssistantMessage;
     messages: Message[];
+    /** Whether the run is about this answer, not about a later question. */
     isRunning: boolean;
     onRegenerate?: (message: AssistantMessage) => void;
     slot?: AjoraChatMessageViewProps["assistantMessage"];
@@ -86,6 +89,7 @@ const MemoizedAssistantMessage = React.memo(
   (prevProps, nextProps) => {
     if (prevProps.message.id !== nextProps.message.id) return false;
     if (prevProps.message.content !== nextProps.message.content) return false;
+    if (prevProps.message.thinking !== nextProps.message.thinking) return false;
     if (prevProps.isCutOff !== nextProps.isCutOff) return false;
 
     const prevToolCalls = prevProps.message.toolCalls;
@@ -124,11 +128,7 @@ const MemoizedAssistantMessage = React.memo(
       }
     }
 
-    const nextIsLatest =
-      nextProps.messages[nextProps.messages.length - 1]?.id ===
-      nextProps.message.id;
-    if (nextIsLatest && prevProps.isRunning !== nextProps.isRunning)
-      return false;
+    if (prevProps.isRunning !== nextProps.isRunning) return false;
 
     if (!sameSlot(prevProps.slot, nextProps.slot)) return false;
     if (prevProps.onRegenerate !== nextProps.onRegenerate) return false;
@@ -330,9 +330,10 @@ export function useRenderMessage({
   const { renderActivityMessage } = useRenderActivityMessage();
   const handleRegenerate = useLatestCallback(onRegenerate);
   const handleLongPress = useLatestCallback(onMessageLongPress);
+  const questionIndex = messages.map(({ role }) => role).lastIndexOf("user");
 
   return React.useCallback(
-    (message: Message, _index: number): React.ReactElement | null => {
+    (message: Message, index: number): React.ReactElement | null => {
       const parts: React.ReactElement[] = [];
       const guard = (key: string, element: React.ReactElement) => (
         <MessageBoundary key={key} message={message} isRunning={isRunning}>
@@ -360,11 +361,13 @@ export function useRenderMessage({
             <MemoizedAssistantMessage
               message={message as AssistantMessage}
               messages={messages}
-              isRunning={isRunning}
+              isRunning={isRunning && index > questionIndex}
               onRegenerate={handleRegenerate}
               slot={assistantMessage}
               textRenderer={assistantTextRenderer ?? textRenderer}
-            isCutOff={isLastAnswerCutOff && message === messages[messages.length - 1]}
+              isCutOff={
+                isLastAnswerCutOff && message === messages[messages.length - 1]
+              }
             />,
           ),
         );
@@ -412,6 +415,7 @@ export function useRenderMessage({
       assistantMessage,
       userMessage,
       messages,
+      questionIndex,
       isRunning,
       isLastAnswerCutOff,
       handleRegenerate,
@@ -425,8 +429,10 @@ export function useRenderMessage({
   );
 }
 
+const NO_MESSAGES: Message[] = [];
+
 export function AjoraChatMessageView({
-  messages = [],
+  messages: agentMessages = NO_MESSAGES,
   assistantMessage,
   userMessage,
   thinkingIndicator,
@@ -445,18 +451,13 @@ export function AjoraChatMessageView({
   onRetryError,
   ...props
 }: AjoraChatMessageViewProps) {
-  // Determine if we should show the thinking indicator
-  // Show when running, except when waiting for tool execution (isToolCall).
-  // We WANT to show it after tool execution ends (isToolResult), so we don't exclude that.
-  const lastMessage = messages[messages.length - 1];
+  const messages = React.useMemo(
+    () => toShownMessages(agentMessages),
+    [agentMessages],
+  );
 
-  // Check for tool call states
-  const isToolCall =
-    lastMessage?.role === "assistant" &&
-    Array.isArray((lastMessage as any).toolCalls) &&
-    (lastMessage as any).toolCalls.length > 0;
-
-  const shouldShowThinking = showThinkingIndicator && isRunning && !isToolCall;
+  const isWaiting = useIsWaiting(messages[messages.length - 1], isRunning);
+  const shouldShowThinking = showThinkingIndicator && isWaiting;
 
   // Match the FlashList path in AjoraChatView: surface live chain-of-thought
   // (title + last reasoning line) into the indicator slot. agentId comes from
@@ -473,11 +474,6 @@ export function AjoraChatMessageView({
       })
     : null;
 
-  const deduplicatedMessages = React.useMemo(
-    () => dedupeMessagesById(messages),
-    [messages],
-  );
-
   const renderMessage = useRenderMessage({
     messages,
     isRunning,
@@ -491,7 +487,7 @@ export function AjoraChatMessageView({
     assistantTextRenderer,
   });
 
-  const messageElements: React.ReactElement[] = deduplicatedMessages
+  const messageElements: React.ReactElement[] = messages
     .map((message, index) => renderMessage(message, index))
     .filter(Boolean) as React.ReactElement[];
 

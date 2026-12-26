@@ -13,7 +13,7 @@ import Ionicons, {
 import RichText from "../../../markdown/RichText";
 import type { MarkdownTheme } from "../../../markdown/markdownStyle";
 import { useAjoraHaptics } from "../../hooks/use-haptics";
-import { AssistantMessage, Message } from "@ag-ui/core";
+import { AssistantMessage, Message } from "../../../ag-ui";
 import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,

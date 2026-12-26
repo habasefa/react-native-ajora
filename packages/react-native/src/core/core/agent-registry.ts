@@ -1,4 +1,4 @@
-import { AbstractAgent, HttpAgent } from "@ag-ui/client";
+import { AbstractAgent, HttpAgent } from "../../ag-ui";
 import {
   logger,
   RuntimeInfo,

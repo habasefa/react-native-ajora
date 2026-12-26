@@ -1,4 +1,4 @@
-import { AbstractAgent, Context, State } from "@ag-ui/client";
+import { AbstractAgent, Context, State } from "../../ag-ui";
 import { AjoraError, type RuntimeModelInfo } from "../../shared";
 import {
   FrontendTool,
@@ -19,6 +19,7 @@ import {
   AjoraCoreRunAgentParams,
   AjoraCoreConnectAgentParams,
   AjoraCoreLoadHistoryParams,
+  AjoraCoreHasMessageParams,
   AjoraCoreGetToolParams,
 } from "./run-handler";
 import {
@@ -262,11 +263,14 @@ export class AjoraCore {
 
   /**
    * Connect to the runtime now instead of waiting for the next automatic retry,
-   * e.g. from a "Try again" button. Does nothing without a runtime URL, while
-   * connecting or when connected. Never throws: watch the connection status for
-   * the outcome.
+   * e.g. from a "Try again" button, and the same for answers whose connection
+   * broke. Does nothing without a runtime URL, while connecting or when
+   * connected. Never throws: watch the connection status for the outcome.
    */
   async retryRuntimeConnection(): Promise<void> {
+    for (const agent of Object.values(this.agents)) {
+      if (agent instanceof ProxiedAjoraRuntimeAgent) agent.reconnectNow();
+    }
     await this.agentRegistry.retryConnection();
   }
 
@@ -414,7 +418,7 @@ export class AjoraCore {
    */
   async connectAgent(
     params: AjoraCoreConnectAgentParams,
-  ): Promise<import("@ag-ui/client").RunAgentResult> {
+  ): Promise<import("../../ag-ui").RunAgentResult> {
     return this.runHandler.connectAgent(params);
   }
 
@@ -433,8 +437,23 @@ export class AjoraCore {
 
   async runAgent(
     params: AjoraCoreRunAgentParams,
-  ): Promise<import("@ag-ui/client").RunAgentResult> {
+  ): Promise<import("../../ag-ui").RunAgentResult> {
     return this.runHandler.runAgent(params);
+  }
+
+  /**
+   * Ask again what the user had not answered when the app was closed. See
+   * {@link RunHandler.resumeToolCalls}.
+   */
+  resumeToolCalls(
+    params: AjoraCoreRunAgentParams,
+  ): Promise<import("../../ag-ui").RunAgentResult> | undefined {
+    return this.runHandler.resumeToolCalls(params);
+  }
+
+  /** Whether the server has a message. See {@link RunHandler.hasMessage}. */
+  hasMessage(params: AjoraCoreHasMessageParams): Promise<boolean> {
+    return this.runHandler.hasMessage(params);
   }
 
   /**
@@ -524,7 +543,7 @@ export class AjoraCore {
   /**
    * Internal method used by RunHandler to build frontend tools
    */
-  private buildFrontendTools(agentId?: string): import("@ag-ui/client").Tool[] {
+  private buildFrontendTools(agentId?: string): import("../../ag-ui").Tool[] {
     return this.runHandler.buildFrontendTools(agentId);
   }
 }

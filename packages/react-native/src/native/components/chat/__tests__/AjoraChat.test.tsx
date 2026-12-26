@@ -15,8 +15,8 @@ import {
   type BaseEvent,
   EventType,
   HttpAgent,
-} from "@ag-ui/client";
-import { Observable, of, Subject } from "rxjs";
+} from "../../../../ag-ui";
+import { delay, Observable, of, Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", async () => (await import("./native-mocks")).reactNative);
@@ -29,6 +29,10 @@ vi.mock("react-native-safe-area-context", async () => (await import("./native-mo
 vi.mock("react-native-controlled-mentions", async () => (await import("./native-mocks")).mentions);
 vi.mock("@react-native-vector-icons/ionicons/static", async () => (await import("./native-mocks")).icon);
 vi.mock("react-native-lightbox-v2", () => ({ default: ({ children }: any) => children }));
+const impactAsync = vi.hoisted(() => vi.fn(async () => {}));
+vi.mock("../../../lib/optional-haptics", () => ({
+  haptics: { impactAsync, ImpactFeedbackStyle: { Light: "light" } },
+}));
 vi.mock("expo-clipboard", () => ({ setStringAsync: vi.fn() }));
 vi.mock("../AjoraChatEmptyState", () => ({
   default: () => <div data-testid="empty-state" />,
@@ -70,6 +74,7 @@ import { AjoraChatInput } from "../AjoraChatInput";
 import { Keyboard, Linking } from "react-native";
 import AjoraChatErrorMessage from "../AjoraChatErrorMessage";
 import AjoraChatView from "../AjoraChatView";
+import { ReconnectingNotice } from "../ReconnectingNotice";
 import { WildcardToolCallRender } from "../WildcardToolCallRender";
 import { AjoraPopup } from "../AjoraPopup";
 import { AjoraChatUserMessage } from "../AjoraChatUserMessage";
@@ -85,6 +90,11 @@ type RunScript = (input: any) => Observable<BaseEvent>;
 class ScriptedAgent extends AbstractAgent {
   script: RunScript = () => new Subject<BaseEvent>();
   inputs: any[] = [];
+  live?: () => Observable<BaseEvent>;
+
+  protected connect(input: any) {
+    return this.live ? this.live() : super.connect(input);
+  }
 
   run(input: any) {
     this.inputs.push(input);
@@ -278,6 +288,133 @@ describe("message view slots", () => {
     expect(models).toEqual(["model-b"]);
   });
 
+  it("keeps the thoughts and buttons of an answer when the next one starts", async () => {
+    agent.messages = [
+      message("u1", "user", "hello"),
+      message("r1", "reasoning", "Hm"),
+      message("a1", "assistant", "Hi"),
+    ];
+    const { rerender } = await renderChat(<App />);
+    const expectComplete = () => {
+      expect(screen.getByText("Thoughts")).toBeTruthy();
+      expect(screen.getByLabelText("Regenerate")).toBeTruthy();
+    };
+    expectComplete();
+    type("next");
+    await pressSend();
+    expect(screen.getByLabelText(/^Stop/)).toBeTruthy();
+    expectComplete();
+    // Whatever makes the answer draw again, such as another text renderer.
+    rerender(<App textRenderer={({ content }: any) => <p>{content}</p>} />);
+    expectComplete();
+  });
+
+  it("brings the earlier answer back when regenerating never started", async () => {
+    agent.script = failBeforeStart;
+    await renderChat(<App />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Regenerate"));
+    });
+    expect(screen.getByText("answer")).toBeTruthy();
+    expect(screen.getByLabelText("Regenerate")).toBeTruthy();
+
+    agent.script = () => new Subject<BaseEvent>();
+    await act(async () => {
+      fireEvent.click(screen.getByText("Try again"));
+    });
+    expect(screen.queryByText("answer")).toBeNull();
+    expect(agent.inputs.map(({ messages }) => messages.length)).toEqual([1, 1]);
+  });
+
+  it("tells an own error message what the failed request left", async () => {
+    const errorMessage = (({ outcome }: any) => <i>{outcome}</i>) as any;
+    const start = { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" };
+    const text = {
+      type: EventType.TEXT_MESSAGE_CHUNK,
+      messageId: "a2",
+      role: "assistant",
+      delta: "Half",
+    };
+    const failAfter = (...events: object[]) => {
+      const run = new Subject<BaseEvent>();
+      agent.script = () => run;
+      return async () => {
+        for (const event of events) await act(async () => run.next(event as any));
+        await act(async () => run.error(new Error("failed")));
+      };
+    };
+    await renderChat(<App errorMessage={errorMessage} />);
+
+    agent.script = failBeforeStart;
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Regenerate"));
+    });
+    expect(screen.getByText("answer-kept")).toBeTruthy();
+
+    type("go");
+    await pressSend();
+    await screen.findByText("not-sent");
+
+    let fail = failAfter(start);
+    await pressSend();
+    await fail();
+    expect(screen.getByText("no-answer")).toBeTruthy();
+
+    fail = failAfter(start, text);
+    type("again");
+    await pressSend();
+    await fail();
+    expect(screen.getByText("partial-answer")).toBeTruthy();
+  });
+
+  it("shows the indicator only while no text arrives", async () => {
+    const stream = new Subject<BaseEvent>();
+    agent.script = () => stream;
+    await renderChat(
+      <App thinkingIndicator={(() => <i>waiting</i>) as any} />,
+    );
+    const isShown = () => screen.queryByText("waiting") !== null;
+    const say = (delta: string) =>
+      act(async () => {
+        stream.next({
+          type: EventType.TEXT_MESSAGE_CONTENT,
+          messageId: "a2",
+          delta,
+        } as any);
+        await vi.advanceTimersByTimeAsync(600);
+      });
+    expect(isShown()).toBe(false);
+    type("go");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await pressSend();
+      expect(isShown()).toBe(true);
+      await act(async () => {
+        for (const event of [
+          { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" },
+          {
+            type: EventType.TEXT_MESSAGE_START,
+            messageId: "a2",
+            role: "assistant",
+          },
+        ]) {
+          stream.next(event as any);
+        }
+      });
+      expect(isShown()).toBe(true);
+      await say("One");
+      expect(isShown()).toBe(false);
+      await say(" two");
+      expect(isShown()).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(isShown()).toBe(true);
+      await say(" three");
+      expect(isShown()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not re-render finished rows for every streamed token", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;
@@ -309,7 +446,7 @@ describe("message view slots", () => {
       });
     }
 
-    expect(screen.getByText("one two three")).toBeTruthy();
+    expect(await screen.findByText("one two three")).toBeTruthy();
     expect(renders).not.toContain("a1");
   });
 });
@@ -481,6 +618,13 @@ describe("error messages", () => {
     }
   });
 
+  it("offers a retry at once when there is nothing to wait for", async () => {
+    let time = 1_000;
+    vi.spyOn(Date, "now").mockImplementation(() => ++time);
+    await renderFailure(new AjoraError("x", { kind: "overloaded" }));
+    expect(screen.getByText("Try again")).toBeTruthy();
+  });
+
   it("lets the app replace the text and the action", async () => {
     const onPress = vi.fn();
     await renderFailure(new AjoraError("x", { kind: "unauthorized" }), {
@@ -560,6 +704,19 @@ it("shows and reports the error of an answer that the chat rejoined", async () =
 
   expect(screen.getByText(/very busy/)).toBeTruthy();
   expect(onError).toHaveBeenCalledTimes(1);
+});
+
+it("says that it reconnects, unless that is over at once", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<ReconnectingNotice />);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByText("Reconnecting...")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.getByText("Reconnecting...")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("answers that a lost connection interrupts", () => {
@@ -775,7 +932,10 @@ describe("renderers and tools given to the provider", () => {
 describe("copying a user message", () => {
   const parts = [
     { type: "text", text: "look at this" },
-    { type: "binary", mimeType: "image/png", url: "https://x.example/a.png" },
+    {
+      type: "image",
+      source: { type: "url", value: "https://x.example/a.png", mimeType: "image/png" },
+    },
   ];
 
   it("copies the text next to attachments from the message options", async () => {
@@ -1064,6 +1224,25 @@ describe("chat options", () => {
     }
   });
 
+  it("ticks while an answer to a question is written, if haptics are on", async () => {
+    await renderChat(<App provider={{ preferences: { hapticsEnabled: true } }} />);
+    impactAsync.mockClear();
+    const stream = new Subject<BaseEvent>();
+    agent.script = () => stream;
+    type("hi");
+    await pressSend();
+    expect(impactAsync).not.toHaveBeenCalled();
+    await act(async () => {
+      for (const event of [
+        { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" },
+        { type: EventType.TEXT_MESSAGE_START, messageId: "a1", role: "assistant" },
+      ]) {
+        stream.next(event as any);
+      }
+    });
+    await waitFor(() => expect(impactAsync).toHaveBeenCalledWith("light"));
+  });
+
   it("tells a custom text renderer when the answer is still being written", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;
@@ -1085,7 +1264,7 @@ describe("chat options", () => {
         stream.next(event as any);
       }
     });
-    expect(screen.getByText("hello…")).toBeTruthy();
+    expect(await screen.findByText("hello…")).toBeTruthy();
 
     await act(async () => {
       stream.next({ type: EventType.TEXT_MESSAGE_END, messageId: "a1" } as any);
@@ -1222,7 +1401,15 @@ describe("chat options", () => {
 
     // The stored file was converted: the message describes that one.
     expect(agent.messages[0].content).toEqual([
-      expect.objectContaining({ mimeType: "image/jpeg", filename: "a.jpg" }),
+      {
+        type: "image",
+        source: {
+          type: "url",
+          value: "https://cdn.example/a.jpg",
+          mimeType: "image/jpeg",
+        },
+        metadata: { filename: "a.jpg" },
+      },
     ]);
   });
 
@@ -1305,5 +1492,235 @@ describe("chat options", () => {
     expect(button("Add attachment")).toBe("clip");
     expect(button("Settings")).toBe("gear 22");
     expect(button("Send message")).toBe("plane 20");
+  });
+});
+
+describe("closing the app", () => {
+  let values: Map<string, string>;
+  let storage: AjoraProviderProps["storage"];
+  beforeEach(() => {
+    values = new Map();
+    storage = {
+      getItem: async (key) => values.get(key) ?? null,
+      setItem: async (key, value) => void values.set(key, value),
+      removeItem: async (key) => void values.delete(key),
+    };
+  });
+  /** Nothing in memory is left; `history` is what the server has. */
+  const restart = async (history: any[], ui: (() => React.ReactElement) = open) => {
+    cleanup();
+    agent = new ScriptedAgent({ agentId: "default", threadId: "thread-1" });
+    agent.messages = history;
+    agent.live = () => connected();
+    agents = { default: agent };
+    await renderChat(ui());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  };
+  const open = (props?: any) => <App {...props} provider={{ storage }} />;
+  const run = { threadId: "thread-1", runId: "connect" };
+  /** Like the server, which sends an empty run if there is nothing to join. */
+  const connected = (...events: any[]) =>
+    of(
+      { type: EventType.RUN_STARTED, ...run },
+      ...events,
+      { type: EventType.RUN_FINISHED, ...run },
+    ).pipe(delay(5)) as Observable<BaseEvent>;
+  const neverStarts: RunScript = () => new Observable(() => {});
+
+  it("keeps the draft, and only in its own thread", async () => {
+    await renderChat(open());
+    type("not finished");
+    await restart([], () => open({ threadId: "thread-2" }));
+    expect(input().value).toBe("");
+    await restart([]);
+    expect(input().value).toBe("not finished");
+  });
+
+  it("puts a message back that the server never got", async () => {
+    await renderChat(open());
+    agent.script = neverStarts;
+    type("important");
+    await pressSend();
+    expect(input().value).toBe("");
+
+    await restart([]);
+    expect(input().value).toBe("important");
+    expect(agent.inputs).toHaveLength(0);
+  });
+
+  it("does not put a message back that the server has", async () => {
+    await renderChat(open());
+    agent.script = neverStarts;
+    type("important");
+    await pressSend();
+    const sent = agent.messages.at(-1)!;
+
+    await restart([sent]);
+    expect(input().value).toBe("");
+    await restart([]);
+    expect(input().value).toBe("");
+  });
+
+  it("is not fooled by the empty run of a server without a live answer", async () => {
+    await renderChat(open());
+    agent.script = neverStarts;
+    type("important");
+    await pressSend();
+    // The chat is opened again without closing the app, then the app is closed.
+    cleanup();
+    agent.live = () => connected();
+    vi.spyOn(AjoraCore.prototype, "hasMessage").mockResolvedValue(false);
+    await renderChat(open());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(input().value).toBe("important");
+    expect(agent.messages).toEqual([]);
+    await restart([]);
+    expect(input().value).toBe("important");
+  });
+
+  it("forgets a message as soon as its run has started", async () => {
+    await renderChat(open());
+    agent.script = () =>
+      new Observable((subscriber) =>
+        subscriber.next({
+          type: EventType.RUN_STARTED,
+          threadId: "thread-1",
+          runId: "r",
+        } as any),
+      );
+    type("hi");
+    await pressSend();
+    await restart([]);
+    expect(input().value).toBe("");
+  });
+
+  it("offers the draft of a new chat in the next new chat", async () => {
+    const newChat = (threadId: string) => () =>
+      open({ threadId, isNewThread: true });
+    await renderChat(newChat("random-1")());
+    type("a question");
+    await restart([], newChat("random-2"));
+    expect(input().value).toBe("a question");
+
+    agent.script = neverStarts;
+    await pressSend();
+    await restart([], newChat("random-3"));
+    expect(input().value).toBe("a question");
+  });
+
+  it("puts a failed first message back into the new chat", async () => {
+    await renderChat(open({ isNewThread: true }));
+    agent.script = () =>
+      new Observable((subscriber) => subscriber.error(new Error("offline")));
+    type("hi");
+    await pressSend();
+    expect(input().value).toBe("hi");
+    expect(agent.messages).toHaveLength(0);
+  });
+
+  it("does not take attachments along to another thread", async () => {
+    pick.files = [
+      { id: "f1", displayName: "a.pdf", mimeType: "application/pdf", type: "document", uri: "file:///a.pdf" },
+    ];
+    const uploadAttachment = async () => ({ url: "https://cdn.example/a.pdf" });
+    const chat = (threadId: string) => (
+      <App threadId={threadId} provider={{ storage, uploadAttachment }} />
+    );
+    const { rerender } = await renderChat(chat("thread-1"));
+    fireEvent.click(screen.getByLabelText("Add attachment"));
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Files"));
+    });
+    expect(screen.getByLabelText("Remove attachment")).toBeTruthy();
+
+    await act(async () => rerender(chat("thread-2")));
+    expect(screen.queryByLabelText("Remove attachment")).toBeNull();
+    await act(async () => rerender(chat("thread-1")));
+    expect(screen.getByLabelText("Remove attachment")).toBeTruthy();
+
+    await restart([], () => chat("thread-1"));
+    expect(screen.getByLabelText("Remove attachment")).toBeTruthy();
+  });
+
+  describe("while an approval is open", () => {
+    const Approval = () => {
+      useHumanInTheLoop({
+        name: "approve",
+        description: "",
+        render: ({ respond, status, result }: any) =>
+          respond ? (
+            <button onClick={() => respond("yes")}>approve</button>
+          ) : (
+            <i>{`${status} ${result ?? ""}`}</i>
+          ),
+      } as any);
+      return null;
+    };
+    const withApproval = () => (
+      <AjoraProvider agents__unsafe_dev_only={agents}>
+        <Approval />
+        <AjoraChat agentId="default" threadId="thread-1" />
+      </AjoraProvider>
+    );
+    const call = (id: string, name: string) => ({
+      id,
+      type: "function",
+      function: { name, arguments: "{}" },
+    });
+    const asked = (...toolCalls: any[]) => [
+      message("u1", "user", "go"),
+      { id: "a1", role: "assistant", content: "", toolCalls },
+    ];
+    const results = () => agent.messages.filter((m) => m.role === "tool");
+
+    it("can still be given, and the agent goes on", async () => {
+      await restart(asked(call("c1", "approve")), withApproval);
+      expect(agent.inputs).toHaveLength(0);
+      await act(async () => {
+        fireEvent.click(screen.getByText("approve"));
+      });
+      expect(results()).toMatchObject([{ toolCallId: "c1", content: "yes" }]);
+      expect(agent.inputs).toHaveLength(1);
+      expect(screen.getByText("complete yes")).toBeTruthy();
+    });
+
+    it("tells the agent that the outcome of other tools is unknown", async () => {
+      await restart(
+        asked(call("c1", "approve"), call("c2", "pay")),
+        withApproval,
+      );
+      await act(async () => {
+        fireEvent.click(screen.getByText("approve"));
+      });
+      const pay = results().find((m: any) => m.toolCallId === "c2");
+      expect(pay?.content).toMatch(/unknown whether/);
+      expect(results()).toHaveLength(2);
+    });
+
+    it("asks nothing again after the user went on or answered", async () => {
+      await restart(
+        [...asked(call("c1", "approve")), message("u2", "user", "never mind")],
+        withApproval,
+      );
+      expect(screen.queryByText("approve")).toBeNull();
+      await restart(
+        [
+          ...asked(call("c1", "approve")),
+          { id: "t1", role: "tool", toolCallId: "c1", content: "yes" },
+        ],
+        withApproval,
+      );
+      expect(screen.queryByText("approve")).toBeNull();
+    });
+
+    it("can be stopped", async () => {
+      await restart(asked(call("c1", "approve")), withApproval);
+      await act(async () => {
+        fireEvent.click(screen.getByLabelText(/^Stop/));
+      });
+      expect(results()).toHaveLength(1);
+      expect(results()[0].content).toMatch(/stopped/);
+      expect(agent.inputs).toHaveLength(0);
+    });
   });
 });

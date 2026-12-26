@@ -1,4 +1,4 @@
-import { EventType } from "@ag-ui/client";
+import { EventType } from "../../ag-ui";
 import { AjoraError } from "../../shared";
 import { toRunError } from "../utils/run-error";
 

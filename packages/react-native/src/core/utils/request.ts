@@ -1,14 +1,15 @@
-import { AjoraError, readResponseError } from "../../shared";
-
-const BASE_DELAY_MS = 500;
-/** A longer wait is the user's decision, not something to do silently. */
-const MAX_DELAY_MS = 5_000;
+import {
+  AjoraError,
+  backoff,
+  MAX_DELAY_MS,
+  readResponseError,
+} from "../../shared";
 
 export interface RequestJsonOptions {
   /**
    * How often to try again after a temporary failure. Only for requests that
-   * change nothing on the server: a lost answer does not mean that the server
-   * did not act on the request.
+   * may reach the server twice: a lost answer does not mean that the server did
+   * not act on the request.
    */
   maxRetries?: number;
 }
@@ -33,6 +34,7 @@ export async function requestJson<T>(
       if (
         !failure.isRetryable ||
         attempt >= maxRetries ||
+        // A longer wait is the user's decision, not something to do silently.
         delay > MAX_DELAY_MS
       ) {
         throw failure;
@@ -62,11 +64,6 @@ async function requestJsonOnce<T>(url: string, init: RequestInit): Promise<T> {
   } catch (error) {
     throw AjoraError.from(error, { fallback: "protocol" });
   }
-}
-
-/** Exponential, with jitter so that clients do not come back all at once. */
-function backoff(attempt: number): number {
-  return BASE_DELAY_MS * 2 ** attempt * (1 - Math.random() * 0.25);
 }
 
 function wait(ms: number, signal?: AbortSignal | null): Promise<void> {

@@ -1,4 +1,4 @@
-import type { RunErrorEvent } from "@ag-ui/core";
+import type { RunErrorEvent } from "../../ag-ui";
 import { AjoraError } from "../../shared";
 
 /**

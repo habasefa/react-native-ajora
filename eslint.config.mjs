@@ -38,6 +38,16 @@ export default [
     },
   },
   {
+    files: ["packages/react-native/src/**/*.{ts,tsx}"],
+    ignores: ["packages/react-native/src/ag-ui/**"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        { patterns: [{ group: ["@ag-ui/*"], message: "Import it from src/ag-ui." }] },
+      ],
+    },
+  },
+  {
     files: ["**/scripts/**", "*.{js,cjs,mjs}"],
     languageOptions: { globals: { console: "readonly", process: "readonly", module: "writable" } },
   },

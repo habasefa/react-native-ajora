@@ -1,12 +1,10 @@
 import { ProxiedAjoraRuntimeAgent, StatelessAjoraRuntimeAgent } from "../agent";
 import { AjoraCore } from "../core";
-import * as patch from "../../shared/http-request-patch";
+import { streamingFetch } from "../../shared/streaming-fetch";
 
-vi.mock("../../shared/http-request-patch", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../../shared/http-request-patch")>();
-  return { patchedRunHttpRequest: vi.fn(actual.patchedRunHttpRequest) };
-});
+vi.mock("../../shared/streaming-fetch", () => ({
+  streamingFetch: vi.fn((url: string, init: RequestInit) => fetch(url, init)),
+}));
 
 const encoder = new TextEncoder();
 const STARTED = { type: "RUN_STARTED", threadId: "t", runId: "r" };
@@ -39,7 +37,7 @@ describe("runtime agent streams", () => {
 
   beforeEach(() => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(patch.patchedRunHttpRequest).mockClear();
+    vi.mocked(streamingFetch).mockClear();
     streams = [];
     fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
       if (/\/stop\//.test(url)) return new Response("{}");
@@ -212,6 +210,12 @@ describe("runtime agent streams", () => {
       return { agent, core, onError };
     };
 
+    /** Like a server that neither sends a run again nor has a history. */
+    const cannotResume = () =>
+      fetchMock.mockImplementation(
+        async () => new Response("{}", { status: 404 }),
+      );
+
     it("does not take a stream that ends before the run for a complete answer", async () => {
       const { agent, core, onError } = setup();
       const run = core.runAgent({ agent }).catch((e) => e);
@@ -224,6 +228,7 @@ describe("runtime agent streams", () => {
       await vi.waitFor(() =>
         expect(agent.messages[0]).toMatchObject({ content: "Half an" }),
       );
+      cannotResume();
       streams[0]!.close();
       expect(await run).toMatchObject({
         kind: "interrupted",
@@ -243,6 +248,7 @@ describe("runtime agent streams", () => {
         { type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"q":' },
       );
       await vi.waitFor(() => expect(agent.messages).toHaveLength(1));
+      cannotResume();
       streams[0]!.close();
       await run;
       expect(agent.messages[1]).toMatchObject({
@@ -299,8 +305,8 @@ describe("runtime agent streams", () => {
         kind === "run" ? agent.runAgent({}) : agent.connectAgent({});
       await finish();
       await result;
-      expect(patch.patchedRunHttpRequest).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(patch.patchedRunHttpRequest).mock.calls[0]![0]).toBe(url);
+      expect(streamingFetch).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(streamingFetch).mock.calls[0]![0]).toBe(url);
     },
   );
 
@@ -317,6 +323,7 @@ describe("runtime agent streams", () => {
       Accept: "text/event-stream",
     });
     expect(JSON.parse(init.body)).toEqual({
+      protocolVersion: "1.0",
       threadId: "t",
       runId: "r",
       tools: [],
@@ -334,6 +341,6 @@ describe("runtime agent streams", () => {
     const run = agent.runAgent({});
     await finish();
     await run;
-    expect(patch.patchedRunHttpRequest).toHaveBeenCalledTimes(1);
+    expect(streamingFetch).toHaveBeenCalledTimes(1);
   });
 });

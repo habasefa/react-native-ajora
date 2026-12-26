@@ -1,5 +1,5 @@
 import React from "react";
-import type { ToolCall } from "@ag-ui/core";
+import type { ToolCall } from "../../ag-ui";
 import type { FrontendToolContext } from "../../core";
 import type { ReactHumanInTheLoop, ReactToolCallRenderer } from "../types";
 

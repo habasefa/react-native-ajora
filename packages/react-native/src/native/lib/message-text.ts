@@ -1,4 +1,4 @@
-import type { UserMessage } from "@ag-ui/core";
+import type { UserMessage } from "../../ag-ui";
 
 /** The text of a user message, without its attachments. */
 export function getUserMessageText(content?: UserMessage["content"]): string {

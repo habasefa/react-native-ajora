@@ -1,4 +1,4 @@
-import { ToolCall } from "@ag-ui/client";
+import { ToolCall } from "../ag-ui";
 import { z } from "zod";
 import type Ionicons from "@react-native-vector-icons/ionicons/static";
 import type { ComponentProps } from "react";
@@ -42,6 +42,12 @@ export type FrontendTool<
     context: FrontendToolContext,
   ) => Promise<unknown>;
   followUp?: boolean;
+  /**
+   * The handler does nothing but wait for the user. When the app was closed
+   * before they answered, it starts again as soon as the chat is open. Other
+   * tools do not, because they may have done their work already.
+   */
+  waitsForUser?: boolean;
   /**
    * Optional agent ID to constrain this tool to a specific agent.
    * If specified, this tool will only be available to the specified agent.

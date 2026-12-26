@@ -1,5 +1,5 @@
 import { AjoraCore } from "../core";
-import { HttpAgent } from "@ag-ui/client";
+import { HttpAgent } from "../../ag-ui";
 import { waitForCondition } from "./test-utils";
 
 describe("AjoraCore headers", () => {

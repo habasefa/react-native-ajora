@@ -93,7 +93,11 @@ describe("message attachments", () => {
     render(
       <MessageAttachments
         content={[
-          { type: "binary", mimeType: "application/pdf", filename: "a.pdf", url },
+          {
+            type: "document",
+            source: { type: "url", value: url, mimeType: "application/pdf" },
+            metadata: { filename: "a.pdf" },
+          },
         ]}
       />,
     );

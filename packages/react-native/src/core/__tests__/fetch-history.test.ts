@@ -59,6 +59,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
 
       const body = JSON.parse(init.body as string);
       expect(body).toEqual({
+        protocolVersion: "1.0",
         threadId: "thread-1",
         beforeMessageId: "m5",
         limit: 25,
@@ -101,6 +102,7 @@ describe("ProxiedAjoraRuntimeAgent.fetchHistory", () => {
         method: "agent/history",
         params: { agentId: "assistant" },
         body: {
+          protocolVersion: "1.0",
           threadId: "thread-1",
           beforeMessageId: undefined,
           limit: undefined,

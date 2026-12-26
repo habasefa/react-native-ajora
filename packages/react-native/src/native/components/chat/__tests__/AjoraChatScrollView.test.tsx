@@ -30,6 +30,7 @@ const flashListRef = {
 let latestFlashListProps: any = null;
 
 vi.mock("react-native", () => ({
+  Keyboard: { isVisible: () => false },
   View: ({ children, ...props }: any) =>
     React.createElement("div", stripRnProps(props), children),
   Text: ({ children, ...props }: any) =>

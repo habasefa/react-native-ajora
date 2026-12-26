@@ -21,13 +21,19 @@ All three use the same connection, history, suggestions, and tool rendering.
 />
 ```
 
-The parent must give the chat a bounded height. A safe pattern is:
+The parent must give the chat a bounded height, such as `flex: 1`.
+
+A chat that fills the screen should also fill the space behind the status bar
+and the navigation bar. Name the edges it reaches, and leave out the
+`SafeAreaView`, or the space is added twice:
 
 ```tsx
-<SafeAreaView style={{ flex: 1 }}>
-  <AjoraChat style={{ flex: 1 }} />
-</SafeAreaView>
+<AjoraChat safeAreaEdges={["top", "bottom"]} />
 ```
+
+Messages then fade out below the status bar. Below a header of your own, use
+`["bottom"]`. The color of the status bar's icons belongs to the app: set it with
+`StatusBar` to match `colors.background`.
 
 ## Floating popup
 

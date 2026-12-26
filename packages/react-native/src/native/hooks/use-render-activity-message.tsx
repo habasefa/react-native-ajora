@@ -1,4 +1,4 @@
-import { ActivityMessage } from "@ag-ui/core";
+import { ActivityMessage } from "../../ag-ui";
 import { DEFAULT_AGENT_ID } from "../../shared";
 import { useAjora } from "../providers/AjoraProvider";
 import { useCallback, useMemo } from "react";

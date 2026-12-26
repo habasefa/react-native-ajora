@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import React from "react";
-import { render, cleanup } from "@testing-library/react";
+import { act, render, cleanup } from "@testing-library/react";
 import { useAgent, UseAgentUpdate } from "../use-agent";
 import { useAjora } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
@@ -168,18 +168,32 @@ describe("useAgent", () => {
       expect(handlers.onRunFailed).toBeDefined();
     });
 
-    it("only subscribes to specified updates", () => {
-      render(
-        <TestComponent
-          agentId="test-agent"
-          updates={[UseAgentUpdate.OnMessagesChanged]}
-        />,
-      );
-
+    it("only draws again for the specified updates", () => {
+      let draws = 0;
+      const Probe = () => {
+        draws += 1;
+        useAgent({
+          agentId: "test-agent",
+          updates: [UseAgentUpdate.OnRunStatusChanged],
+        });
+        return null;
+      };
+      render(<Probe />);
       const handlers = fakeAgent.subscribe.mock.calls[0][0];
-      expect(handlers.onMessagesChanged).toBeDefined();
-      expect(handlers.onStateChanged).toBeUndefined();
-      expect(handlers.onRunInitialized).toBeUndefined();
+      act(() => handlers.onStateChanged());
+      expect(draws).toBe(1);
+      act(() => handlers.onRunInitialized());
+      expect(draws).toBe(2);
+    });
+
+    it("listens to an agent once for all components", () => {
+      render(
+        <>
+          <TestComponent agentId="test-agent" />
+          <TestComponent agentId="test-agent" />
+        </>,
+      );
+      expect(fakeAgent.subscribe).toHaveBeenCalledTimes(1);
     });
 
     it("does not subscribe when updates is empty array", () => {

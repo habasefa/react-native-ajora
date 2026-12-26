@@ -1,4 +1,4 @@
-import { AbstractAgent, Message, Tool } from "@ag-ui/client";
+import { AbstractAgent, Message, Tool } from "../../ag-ui";
 import { AjoraError, randomUUID, partialJSONParse } from "../../shared";
 import { AjoraCoreErrorCode, type AjoraCoreFriendsAccess } from "./core-types";
 import { toRunError } from "../utils/run-error";
@@ -243,6 +243,8 @@ export class SuggestionEngine {
         JSON.stringify(suggestionsConsumerAgent.messages),
       );
       agent.state = JSON.parse(JSON.stringify(suggestionsConsumerAgent.state));
+      // An open question to the user is not for this run to answer.
+      agent.pendingInterrupts = [];
 
       agent.addMessage({
         id: suggestionId,
@@ -271,7 +273,7 @@ export class SuggestionEngine {
           tools: [createSuggestTool(config.titleDescription)],
         },
         {
-          onMessagesChanged: ({ messages }: { messages: Message[] }) => {
+          onMessagesChanged: ({ messages }) => {
             this.extractSuggestions(
               messages,
               suggestionId,
@@ -353,7 +355,7 @@ export class SuggestionEngine {
    * Extract suggestions from messages (called during streaming)
    */
   extractSuggestions(
-    messages: Message[],
+    messages: readonly Message[],
     suggestionId: string,
     consumerAgentId: string,
     isRunning: boolean,

@@ -1,5 +1,6 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useContext, useMemo } from "react";
 import {
+  Keyboard,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -9,9 +10,14 @@ import {
   ViewStyle,
 } from "react-native";
 import { FlashList, FlashListRef } from "@shopify/flash-list";
-import type { Message } from "@ag-ui/core";
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+} from "react-native-reanimated";
+import type { Message } from "../../../ag-ui";
 import Ionicons from "@react-native-vector-icons/ionicons/static";
 import { useChatScroll } from "../../hooks/use-chat-scroll";
+import { KeyboardOffsetContext } from "./chat-layout";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 
 export interface AjoraChatScrollToBottomButtonProps {
@@ -96,6 +102,8 @@ export interface AjoraChatScrollViewProps {
   renderScrollComponent?: any;
 }
 
+const isKeyboardOpen = () => Keyboard.isVisible();
+
 /** Percentages and animated values cannot be resolved here. */
 const toPoints = (value: unknown): number =>
   typeof value === "number" ? value : 0;
@@ -125,6 +133,28 @@ export function AjoraChatScrollView({
   ]);
   const verticalPadding =
     contentStyle.paddingVertical ?? contentStyle.padding ?? 0;
+
+  // An open keyboard moves the whole chat up. It covers the empty space below
+  // the content first, or a short answer would leave the screen.
+  const keyboardOffset = useContext(KeyboardOffsetContext);
+  const emptySpace = useSharedValue(0);
+  const setEmptySpace = useCallback(
+    (height: number) => {
+      emptySpace.value = height;
+    },
+    [emptySpace],
+  );
+  const listStyle = useAnimatedStyle(
+    () => ({
+      transform: [
+        {
+          translateY: Math.min(-(keyboardOffset?.value ?? 0), emptySpace.value),
+        },
+      ],
+    }),
+    [keyboardOffset, emptySpace],
+  );
+
   const {
     scrollViewRef,
     isAtBottom,
@@ -150,6 +180,8 @@ export function AjoraChatScrollView({
     anchorLatestUserMessage,
     topInset: toPoints(contentStyle.paddingTop ?? verticalPadding),
     bottomInset: toPoints(contentStyle.paddingBottom ?? verticalPadding),
+    isKeyboardOpen,
+    onEmptySpaceChange: setEmptySpace,
   });
 
   // Measured apart from the messages: an indicator, an error or suggestions
@@ -188,54 +220,61 @@ export function AjoraChatScrollView({
     <View
       style={[styles.scrollViewWrapper, !isPositioned && styles.hidden, style]}
     >
-      <FlashList
-        ref={scrollViewRef as React.RefObject<FlashListRef<Message>>}
-        data={messages}
-        renderItem={renderItem}
-        keyExtractor={keyExtractor}
-        ListHeaderComponent={listHeaderComponent ?? undefined}
-        ListFooterComponent={footer}
-        contentContainerStyle={contentStyle as any}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator
-        onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          handleScroll(event);
-          onScroll?.(event);
-        }}
-        onScrollBeginDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          handleScrollBeginDrag();
-          onScrollBeginDrag?.(event);
-        }}
-        onScrollEndDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
-          handleScrollEndDrag();
-          onScrollEndDrag?.(event);
-        }}
-        onMomentumScrollBegin={handleMomentumScrollBegin}
-        onMomentumScrollEnd={handleMomentumScrollEnd}
-        onContentSizeChange={handleContentSizeChange}
-        onLayout={handleLayout}
-        onCommitLayoutEffect={handleCommitLayout}
-        scrollEventThrottle={16}
-        renderScrollComponent={renderScrollComponent}
-        // Both start at the latest message; `useChatScroll` follows it from
-        // there. `startRenderingFromBottom` also moves a short conversation to
-        // the end of the list, which is wrong when questions go to the top.
-        initialScrollIndex={
-          anchorLatestUserMessage && messages.length > 0
-            ? messages.length - 1
-            : undefined
-        }
-        maintainVisibleContentPosition={{
-          startRenderingFromBottom: !anchorLatestUserMessage,
-        }}
-      />
+      <Animated.View style={[styles.list, listStyle]}>
+        <FlashList
+          ref={scrollViewRef as React.RefObject<FlashListRef<Message>>}
+          data={messages}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          ListHeaderComponent={listHeaderComponent ?? undefined}
+          ListFooterComponent={footer}
+          contentContainerStyle={contentStyle as any}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+          onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+            handleScroll(event);
+            onScroll?.(event);
+          }}
+          onScrollBeginDrag={(
+            event: NativeSyntheticEvent<NativeScrollEvent>,
+          ) => {
+            handleScrollBeginDrag();
+            onScrollBeginDrag?.(event);
+          }}
+          onScrollEndDrag={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
+            handleScrollEndDrag();
+            onScrollEndDrag?.(event);
+          }}
+          onMomentumScrollBegin={handleMomentumScrollBegin}
+          onMomentumScrollEnd={handleMomentumScrollEnd}
+          onContentSizeChange={handleContentSizeChange}
+          onLayout={handleLayout}
+          onCommitLayoutEffect={handleCommitLayout}
+          scrollEventThrottle={16}
+          renderScrollComponent={renderScrollComponent}
+          // Both start at the latest message; `useChatScroll` follows it from
+          // there. `startRenderingFromBottom` also moves a short conversation to
+          // the end of the list, which is wrong when questions go to the top.
+          initialScrollIndex={
+            anchorLatestUserMessage && messages.length > 0
+              ? messages.length - 1
+              : undefined
+          }
+          maintainVisibleContentPosition={{
+            startRenderingFromBottom: !anchorLatestUserMessage,
+          }}
+        />
+      </Animated.View>
 
       {/* Scroll to bottom button */}
       {scrollToBottomButton ? (
-        React.cloneElement(scrollToBottomButton as React.ReactElement<AjoraChatScrollToBottomButtonProps>, {
-          onPress: () => scrollToBottom(true),
-          visible: shouldShowButton,
-        })
+        React.cloneElement(
+          scrollToBottomButton as React.ReactElement<AjoraChatScrollToBottomButtonProps>,
+          {
+            onPress: () => scrollToBottom(true),
+            visible: shouldShowButton,
+          },
+        )
       ) : (
         <AjoraChatScrollToBottomButton
           onPress={() => scrollToBottom(true)}
@@ -252,7 +291,11 @@ const styles = StyleSheet.create({
   },
   scrollViewWrapper: {
     flex: 1,
+    overflow: "hidden",
     position: "relative",
+  },
+  list: {
+    flex: 1,
   },
   hidden: {
     opacity: 0,

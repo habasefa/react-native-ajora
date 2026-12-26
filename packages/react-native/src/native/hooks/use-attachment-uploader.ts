@@ -20,9 +20,18 @@ export interface AttachmentAddResult {
   rejected: AttachmentRejection[];
 }
 
+/** Attachments that are kept outside of the composer, e.g. for each thread. */
+export interface AttachmentDraft {
+  /** Another key replaces what is in the composer with `attachments`. */
+  key: string;
+  attachments: FileAttachment[];
+  onChange: (attachments: FileAttachment[]) => void;
+}
+
 export interface UseAttachmentUploaderOptions {
   uploadAttachment?: UploadAttachmentFn;
   limits?: AttachmentLimits;
+  draft?: AttachmentDraft;
 }
 
 export interface UseAttachmentUploaderResult {
@@ -53,6 +62,19 @@ function mimeAllowed(mime: string, allowed: readonly string[]): boolean {
   return false;
 }
 
+/** An upload ends with the composer that started it. */
+const fromDraft = (draft?: AttachmentDraft): FileAttachment[] =>
+  (draft?.attachments ?? []).map((file) =>
+    file.uploadState === "uploading"
+      ? {
+          ...file,
+          uploadState: "error",
+          uploadProgress: 0,
+          uploadError: { message: "Upload interrupted", retryable: true },
+        }
+      : file,
+  );
+
 function isAbortError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const e = err as { name?: string; code?: string };
@@ -67,16 +89,27 @@ function isAbortError(err: unknown): boolean {
  *   (rejected files are returned to the caller, never added to the list).
  * - Start an upload per accepted file with its own AbortController.
  * - Throttle progress updates to avoid re-render storms.
- * - Abort in-flight uploads on remove/clear/unmount.
+ * - Abort in-flight uploads on remove/clear/unmount and for another draft.
  * - Expose gating flags (`isUploading`, `hasErrors`, `allSettled`) so the UI
  *   can block send until every attachment is terminal.
  */
 export function useAttachmentUploader(
   options: UseAttachmentUploaderOptions,
 ): UseAttachmentUploaderResult {
-  const { uploadAttachment, limits } = options;
+  const { uploadAttachment, limits, draft } = options;
 
-  const [attachments, setAttachments] = useState<FileAttachment[]>([]);
+  const [attachments, setAttachments] = useState<FileAttachment[]>(() =>
+    fromDraft(draft),
+  );
+  const [draftKey, setDraftKey] = useState(draft?.key);
+  if (draft?.key !== draftKey) {
+    setDraftKey(draft?.key);
+    setAttachments(fromDraft(draft));
+  }
+  const onDraftChange = draft?.onChange;
+  useEffect(() => {
+    onDraftChange?.(attachments);
+  }, [attachments, onDraftChange]);
   // Lets retry() read the current list outside of a state updater: React may
   // defer updaters, so values assigned inside one are not available after it.
   const attachmentsRef = useRef(attachments);
@@ -295,7 +328,7 @@ export function useAttachmentUploader(
       }
       active.clear();
     };
-  }, []);
+  }, [draftKey]);
 
   const isUploading = attachments.some((a) => a.uploadState === "uploading");
   const hasErrors = attachments.some((a) => a.uploadState === "error");

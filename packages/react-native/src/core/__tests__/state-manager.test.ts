@@ -5,7 +5,7 @@ import {
   State,
   RunAgentInput,
   EventType,
-} from "@ag-ui/client";
+} from "../../ag-ui";
 import { randomUUID } from "../../shared";
 
 /**

@@ -1,6 +1,6 @@
 {
   "name": "@ajora/postgres",
-  "version": "0.1.2",
+  "version": "0.3.0",
   "description": "Keeps the chats of @ajora/server in Postgres and lets several server processes share them.",
   "keywords": [
     "ag-ui",
@@ -49,7 +49,7 @@
   },
   "peerDependencies": {
     "@ag-ui/client": "^1.0.0",
-    "@ajora/server": "^0.1.0",
+    "@ajora/server": "^0.3.0",
     "rxjs": "7.8.1"
   },
   "devDependencies": {

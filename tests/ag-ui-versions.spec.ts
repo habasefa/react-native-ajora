@@ -316,6 +316,20 @@ describe.each<[string, () => Promise<[AgentRunner, () => Promise<void>]>]>([
     expect(types.at(-1)).toBe("RUN_FINISHED");
   });
 
+  it("keeps the times of reasoning in the history", async () => {
+    const [start, ...rest] = reasoning("t", "Hm");
+    const end = rest.pop()!;
+    modernEvents = [
+      { ...start, timestamp: 1000 },
+      ...rest,
+      { ...end, timestamp: 3000 },
+      ...answer("a", "A leaf."),
+    ];
+    await send(newClient("modern"), "u", "What is it?");
+    const [, thought] = await history("1.0");
+    expect(thought.metadata).toEqual({ startedAt: 1000, endedAt: 3000 });
+  });
+
   it("continues a chat whose reasoning the new client sends back", async () => {
     modernEvents = [...reasoning("t", "Hm"), ...answer("a1", "A leaf.")];
     const client = newClient("modern");

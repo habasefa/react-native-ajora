@@ -13,7 +13,8 @@
   ],
   "scripts": {
     "build": "npm run build --workspaces",
-    "typecheck": "tsc --noEmit && npm run typecheck -w @ajora/react-native",
+    "demo": "npm run build -w @ajora/server && NODE_ENV=development node --experimental-strip-types --disable-warning=ExperimentalWarning example-server/index.ts",
+    "typecheck": "tsc --noEmit && npm run build -w @ajora/server && npm run typecheck -w @ajora/react-native",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --check .",

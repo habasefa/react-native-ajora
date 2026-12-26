@@ -10,7 +10,7 @@ By participating, you agree to follow the
 ## Before opening an issue
 
 - Search existing issues and pull requests.
-- Try the latest release and the `dev` branch.
+- Try the latest release and the `master` branch.
 - Reduce the problem to the smallest reproducible app or test.
 - Remove tokens, runtime URLs containing secrets, personal data, and customer
   messages from logs.
@@ -150,7 +150,7 @@ Avoid motion-only or color-only status communication.
 
 ## Branch and commits
 
-Branch from `dev` unless a maintainer asks otherwise:
+Branch from `master` unless a maintainer asks otherwise:
 
 ```bash
 git switch dev

@@ -1,4 +1,4 @@
-import { Context } from "@ag-ui/client";
+import { Context } from "../../ag-ui";
 import { randomUUID } from "../../shared";
 import type { AjoraCoreFriendsAccess } from "./core-types";
 

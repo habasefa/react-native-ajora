@@ -17,6 +17,7 @@ the active chat configuration also need to be beneath `AjoraChat`,
 | `useConfigureSuggestions`  | Registers dynamic or static suggestion configuration            |
 | `useHistory`               | Loads and paginates persisted thread messages                   |
 | `useThreads`               | Lists and creates threads on servers that expose the thread API |
+| `useAgentMessages`         | Returns the messages for a chat screen of your own              |
 | `useLiveThinking`          | Reads the current in-flight thinking stream                     |
 | `useAttachmentUploader`    | Owns upload validation, cancellation, progress, and retry state |
 | `useAjoraHaptics`          | Provides preference-gated native haptic callbacks               |
@@ -27,19 +28,25 @@ the active chat configuration also need to be beneath `AjoraChat`,
 ## Read an agent
 
 ```tsx
-import { UseAgentUpdate, useAgent } from "@ajora/react-native";
+import {
+  UseAgentUpdate,
+  useAgent,
+  useAgentMessages,
+} from "@ajora/react-native";
 import { Text } from "react-native";
 
-export function MessageCount() {
+export function Status() {
+  const messages = useAgentMessages({ agentId: "default" });
   const { agent } = useAgent({
     agentId: "default",
-    updates: [
-      UseAgentUpdate.OnMessagesChanged,
-      UseAgentUpdate.OnRunStatusChanged,
-    ],
+    updates: [UseAgentUpdate.OnRunStatusChanged],
   });
 
-  return <Text>{agent.messages.length} messages</Text>;
+  return (
+    <Text>
+      {messages.length} messages{agent.isRunning ? ", answering" : ""}
+    </Text>
+  );
 }
 ```
 
@@ -243,6 +250,17 @@ component that called the hook unmounts. The agent is then told that the user
 did not answer, not that they declined. Mount the hook where it outlives a
 pending request.
 
+A request that was open when the app was closed can still be answered: once the
+thread is opened again, its card gets `respond` as before, and the agent goes on
+with the answer. For that, the server has to store the thread, and the hook has
+to be mounted together with the chat. A request is not asked again after the user
+has sent another message.
+
+Ordinary frontend tools are not run again, since they may have done their work
+before the app was closed. If one was open together with a request, the agent is
+told that its outcome is unknown. A frontend tool of your own that does nothing
+but wait for the user can set `waitsForUser: true` to be started again.
+
 ## Renderer arrays
 
 The provider can register renderers without hooks:
@@ -332,7 +350,7 @@ and feed the resulting IDs into `AjoraChat`.
 
 ## Thinking and haptics
 
-When the runtime emits AG-UI thinking events, `useLiveThinking` returns:
+`useLiveThinking` returns what the agent is thinking until its answer starts:
 
 ```tsx
 function ThinkingStatus() {

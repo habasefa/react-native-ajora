@@ -156,6 +156,38 @@ To own the value, use the input props:
 />
 ```
 
+Your component then also has to keep the draft.
+
+### Keep drafts when the app is closed
+
+Give the provider a place to store them:
+
+```tsx
+import AsyncStorage from "@react-native-async-storage/async-storage";
+
+<AjoraProvider
+  runtimeUrl={runtimeUrl}
+  storage={AsyncStorage}
+  storageKey={`ajora:${user.id}`}
+>
+  {children}
+</AjoraProvider>;
+```
+
+Anything with `getItem`, `setItem` and `removeItem` fits, whether it answers at
+once or with a promise. `expo-sqlite/kv-store` does too.
+
+- Each thread has its own draft, with its text and attachments. New chats of an
+  agent share one, because a new chat has no lasting ID yet.
+- A message that was being sent when the app was closed is looked up on the
+  server when its thread is opened again. If the server does not have it, it goes
+  back to the composer. It is never sent again without the user.
+- An attachment whose upload was cut off is shown as failed, with a retry.
+
+What the user typed is stored unencrypted, unless your storage encrypts it. Put
+the user's ID in `storageKey` if several people can sign in, and remove that key
+from the storage when they sign out.
+
 The `onSubmitMessage` callback is supplied by `AjoraChat`; you normally should
 not replace it when using the bundled chat.
 

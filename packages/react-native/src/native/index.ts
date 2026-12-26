@@ -17,11 +17,23 @@ export * from "./themes";
 export * from "./config";
 
 // Types & Libs
+export type {
+  AbstractAgent,
+  ActivityMessage,
+  AgentSubscriber,
+  AssistantMessage,
+  Message,
+  ReasoningMessage,
+  ToolCall,
+  ToolMessage,
+  UserMessage,
+} from "../ag-ui";
 export * from "./types";
 export * from "./lib/slots";
 export * from "./lib/react-core";
 export * from "./lib/fileSystem";
 export * from "./lib/uploader";
+export type { AjoraStorage } from "./lib/draft-store";
 export {
   AjoraIcon,
   type AjoraIconProps,

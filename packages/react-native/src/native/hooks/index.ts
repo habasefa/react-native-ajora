@@ -4,6 +4,8 @@ export { useRenderActivityMessage } from "./use-render-activity-message";
 export { useFrontendTool } from "./use-frontend-tool";
 export { useHumanInTheLoop } from "./use-human-in-the-loop";
 export { useAgent, UseAgentUpdate } from "./use-agent";
+export { useAgentMessages } from "./use-agent-messages";
+export { useIsReconnecting } from "./use-is-reconnecting";
 export { useAjoraHaptics } from "./use-haptics";
 export type { AjoraHaptics } from "./use-haptics";
 export { useLiveThinking } from "./use-live-thinking";
@@ -21,4 +23,5 @@ export type {
   UseAttachmentUploaderOptions,
   UseAttachmentUploaderResult,
   AttachmentAddResult,
+  AttachmentDraft,
 } from "./use-attachment-uploader";

@@ -1,4 +1,4 @@
-import { Message } from "@ag-ui/core";
+import { Message } from "../../ag-ui";
 
 export type ReactCustomMessageRendererPosition = "before" | "after";
 

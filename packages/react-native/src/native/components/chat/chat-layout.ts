@@ -14,5 +14,10 @@ export const KeyboardProgressContext = createContext<
   SharedValue<number> | undefined
 >(undefined);
 
+/** How far an open keyboard moves the chat, 0 or less. Only inside a chat. */
+export const KeyboardOffsetContext = createContext<
+  SharedValue<number> | undefined
+>(undefined);
+
 /** Whether the chat is in a React Native `Modal`, which has its own window. */
 export const InModalContext = createContext(false);

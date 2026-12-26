@@ -42,6 +42,7 @@ import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
 import {
   ComposerFooterContext,
   InModalContext,
+  KeyboardOffsetContext,
   KeyboardProgressContext,
 } from "./chat-layout";
 import { SheetHost } from "../sheets/SheetHost";
@@ -613,7 +614,9 @@ function AjoraChatViewInner({
           </View>
         ) : (
           <View style={styles.scrollViewHost}>
-            {BoundScrollView}
+            <KeyboardOffsetContext.Provider value={chatOffset}>
+              {BoundScrollView}
+            </KeyboardOffsetContext.Provider>
             {RefreshingIndicator}
           </View>
         )}

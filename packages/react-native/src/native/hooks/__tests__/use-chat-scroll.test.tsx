@@ -483,7 +483,11 @@ describe("anchoring the latest question", () => {
     ];
     const question = [user("q1"), answer("a1"), user("q2")];
     const update = setup(
-      { ...anchored, isStreaming: false, messages: [...question, answer("a2")] },
+      {
+        ...anchored,
+        isStreaming: false,
+        messages: [...question, answer("a2")],
+      },
       1780,
     );
     drag(300, 1780);
@@ -497,5 +501,66 @@ describe("anchoring the latest question", () => {
       offset: 708,
       animated: false,
     });
+  });
+});
+
+describe("the empty space that an open keyboard may cover", () => {
+  let isOpen: boolean;
+  let emptySpace: number;
+  const options = {
+    isKeyboardOpen: () => isOpen,
+    onEmptySpaceChange: (height: number) => {
+      emptySpace = height;
+    },
+  };
+  beforeEach(() => {
+    isOpen = false;
+    emptySpace = 0;
+  });
+
+  it("is what a short conversation leaves free", () => {
+    setup(options, 280);
+    expect(emptySpace).toBe(VIEWPORT - 280);
+  });
+
+  it("is nothing at the end of a long conversation", () => {
+    setup(options);
+    expect(emptySpace).toBe(0);
+  });
+
+  it("counts the room below the latest question only while in view", () => {
+    setup(
+      { ...options, anchorLatestUserMessage: true, isStreaming: true },
+      280,
+    );
+    const room = current.bottomSpacer;
+    commitSpacer(280 + room);
+    expect(emptySpace).toBe(room);
+    rows = [
+      { y: 0, height: 80 },
+      { y: 80, height: 200 },
+    ];
+    run(() => current.handleContentSizeChange(390, 900 + room));
+    frame();
+    expect(emptySpace).toBe(room);
+    drag(200, 900 + room);
+    frame();
+    expect(emptySpace).toBe(0);
+  });
+
+  it("does not change while the reader scrolls with the keyboard open", () => {
+    setup(options, 280);
+    isOpen = true;
+    drag(-40, 280);
+    frame();
+    expect(emptySpace).toBe(VIEWPORT - 280);
+  });
+
+  it("shrinks when content fills it", () => {
+    setup(options, 280);
+    isOpen = true;
+    run(() => current.handleContentSizeChange(390, 500));
+    frame();
+    expect(emptySpace).toBe(VIEWPORT - 500);
   });
 });

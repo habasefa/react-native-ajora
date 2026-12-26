@@ -25,6 +25,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Fixed
 
+- Opening the keyboard no longer moves a short answer or a short conversation
+  off the screen: the keyboard covers the empty space below it first.
 - What the agent thought stays with its answer. Before, it was gone when the
   answer was finished, until the chat was opened again.
 - An answer that the server sends again after a lost connection is drawn at once

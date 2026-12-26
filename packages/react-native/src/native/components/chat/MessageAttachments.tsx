@@ -12,52 +12,25 @@ import {
 import Ionicons from "@react-native-vector-icons/ionicons/static";
 import Lightbox from "react-native-lightbox-v2";
 import { getOpenableUrl } from "../../../markdown/openable-url";
+import type { MediaPart, Message } from "../../../ag-ui";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 
-/**
- * A `binary` content part as it appears in an ag-ui message's `content` array.
- * Kept local (not imported from @ag-ui/core) so we can render defensively when
- * the upstream type definitions drift.
- */
-interface BinaryContentPart {
-  type: "binary";
-  url?: string;
-  data?: string;
-  mimeType: string;
-  filename?: string;
-  id?: string;
-}
-
-function isBinaryPart(part: unknown): part is BinaryContentPart {
-  return (
-    !!part &&
-    typeof part === "object" &&
-    (part as { type?: unknown }).type === "binary" &&
-    typeof (part as { mimeType?: unknown }).mimeType === "string"
-  );
-}
-
-function extractBinaryParts(content: unknown): BinaryContentPart[] {
+function getMediaParts(content: Message["content"]): MediaPart[] {
   if (!Array.isArray(content)) return [];
-  const out: BinaryContentPart[] = [];
-  for (const part of content) {
-    if (isBinaryPart(part)) out.push(part);
-  }
-  return out;
+  return content.filter((part): part is MediaPart => "source" in part);
 }
 
-function resolveSourceUri(part: BinaryContentPart): string | undefined {
-  if (part.url) return part.url;
-  if (part.data) {
-    return part.data.startsWith("data:")
-      ? part.data
-      : `data:${part.mimeType};base64,${part.data}`;
+function getSourceUri({ type, value, mimeType }: MediaPart["source"]) {
+  if (type === "url") return value;
+  if (type === "data" && !value.startsWith("data:")) {
+    return `data:${mimeType};base64,${value}`;
   }
-  return undefined;
+  // Only the server can open a file that is named by its id.
+  return type === "data" ? value : undefined;
 }
 
 export interface MessageAttachmentsProps {
-  content: unknown;
+  content: Message["content"];
   align?: "flex-start" | "flex-end";
   style?: StyleProp<ViewStyle>;
 }
@@ -65,17 +38,15 @@ export interface MessageAttachmentsProps {
 const THUMBNAIL_SIZE = 120;
 
 /**
- * Renders `binary` content parts attached to a message — images as
- * lightbox-capable thumbnails, non-images as tappable file chips. Returns
- * `null` when the content has no binary parts so callers can drop it in
- * unconditionally.
+ * The files of a message: images as thumbnails that open in a lightbox, others
+ * as tappable chips. Renders nothing for a message without files.
  */
 export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({
   content,
   align = "flex-end",
   style,
 }) => {
-  const parts = React.useMemo(() => extractBinaryParts(content), [content]);
+  const parts = React.useMemo(() => getMediaParts(content), [content]);
   const theme = useAjoraTheme();
 
   if (parts.length === 0) return null;
@@ -83,11 +54,14 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({
   return (
     <View style={[styles.container, { alignItems: align }, style]}>
       {parts.map((part, index) => {
-        const key = part.id ?? part.url ?? `${part.mimeType}-${index}`;
-        const uri = resolveSourceUri(part);
-        const isImage = part.mimeType.startsWith("image/") && !!uri;
+        const { id, filename } = (part.metadata ?? {}) as {
+          id?: string;
+          filename?: string;
+        };
+        const key = id ?? `${index}`;
+        const uri = getSourceUri(part.source);
 
-        if (isImage) {
+        if (part.type === "image" && uri) {
           return (
             <View key={key} style={styles.thumbWrapper}>
               {/* @ts-expect-error - Lightbox types are incomplete */}
@@ -97,7 +71,7 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({
                     source={{ uri }}
                     style={styles.lightboxImage}
                     resizeMode="contain"
-                    accessibilityLabel={part.filename ?? "Attached image"}
+                    accessibilityLabel={filename ?? "Attached image"}
                   />
                 )}
                 activeProps={{
@@ -112,7 +86,7 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({
                     { backgroundColor: theme.colors.surface },
                   ]}
                   resizeMode="cover"
-                  accessibilityLabel={part.filename ?? "Attached image"}
+                  accessibilityLabel={filename ?? "Attached image"}
                 />
               </Lightbox>
             </View>
@@ -122,8 +96,8 @@ export const MessageAttachments: React.FC<MessageAttachmentsProps> = ({
         return (
           <FileChip
             key={key}
-            filename={part.filename ?? "File"}
-            mimeType={part.mimeType}
+            filename={filename ?? "File"}
+            mimeType={part.source.mimeType ?? ""}
             uri={uri}
           />
         );

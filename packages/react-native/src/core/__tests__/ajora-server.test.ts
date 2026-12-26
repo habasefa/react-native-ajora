@@ -1,5 +1,5 @@
 // The app's client against the real server, with only the network left out.
-import { HttpAgent, type BaseEvent } from "@ag-ui/client";
+import { HttpAgent, type BaseEvent } from "../../ag-ui";
 import { AjoraRuntime, createAjoraHandler } from "@ajora/server";
 import { Observable } from "rxjs";
 import { AjoraCore, AjoraCoreRuntimeConnectionStatus } from "../core";

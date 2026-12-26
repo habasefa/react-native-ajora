@@ -8,7 +8,7 @@ import {
   StateSnapshotEvent,
   StateDeltaEvent,
   MessagesSnapshotEvent,
-} from "@ag-ui/client";
+} from "../../ag-ui";
 import { deepClone } from "../../shared";
 import type { AjoraCore } from "./core";
 
@@ -64,8 +64,8 @@ export class StateManager {
       onStateDeltaEvent: ({ event, input, state }) => {
         this.handleStateDelta(agentId, event, input, state);
       },
-      onMessagesSnapshotEvent: ({ event, input, messages }) => {
-        this.handleMessagesSnapshot(agentId, event, input, messages);
+      onMessagesSnapshotEvent: ({ event, input }) => {
+        this.handleMessagesSnapshot(agentId, event, input);
       },
       onNewMessage: ({ message, input }) => {
         this.handleNewMessage(agentId, message, input);
@@ -184,8 +184,7 @@ export class StateManager {
   private handleMessagesSnapshot(
     agentId: string,
     event: MessagesSnapshotEvent,
-    input: RunAgentInput,
-    _messages: Message[]
+    input: RunAgentInput
   ): void {
     const { threadId, runId } = input;
 

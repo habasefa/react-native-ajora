@@ -15,7 +15,7 @@ import {
   FrontendTool,
   type AjoraErrorEvent,
 } from "../../core";
-import { AbstractAgent } from "@ag-ui/client";
+import { AbstractAgent } from "../../ag-ui";
 import { AjoraCoreReact } from "../lib/react-core";
 import {
   createHumanInTheLoopRenderer,

@@ -1,21 +1,20 @@
 import {
-  BaseEvent,
-  EventType,
   HttpAgent,
-  HttpAgentConfig,
-  Message,
-  RunAgentInput,
-  RunAgentResult,
-  AgentSubscriber,
-  RunAgentParameters,
-  runHttpRequest,
-  transformHttpEventStream,
-} from "@ag-ui/client";
+  PROTOCOL_VERSION,
+  readMessages,
+  streamEvents,
+  type AgentSubscriber,
+  type BaseEvent,
+  type HttpAgentConfig,
+  type Message,
+  type RunAgentInput,
+  type RunAgentParameters,
+  type RunAgentResult,
+} from "../ag-ui";
 import { Observable } from "rxjs";
 import { AjoraRuntimeTransport } from "./types";
 import { AjoraError, randomUUID } from "../shared";
 import { requestJson } from "./utils/request";
-import { patchedRunHttpRequest } from "../shared/http-request-patch";
 
 export interface ProxiedAjoraRuntimeAgentConfig extends Omit<
   HttpAgentConfig,
@@ -127,11 +126,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     } catch {
       /* best-effort */
     }
-    try {
-      (this as unknown as { isRunning: boolean }).isRunning = false;
-    } catch {
-      /* best-effort */
-    }
+    this.isRunning = false;
 
     if (!this.agentId || !this.threadId) {
       return false;
@@ -267,7 +262,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
             // The pipeline's `finalize` would normally clear this, but if
             // the pipe is wedged we surface the agent as ready anyway.
             if (this.abortController === controller) {
-              (this as unknown as { isRunning: boolean }).isRunning = false;
+              this.isRunning = false;
             }
             reject(
               new AjoraError(
@@ -317,6 +312,17 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   }
 
   /**
+   * One update for events that arrive together, e.g. an answer that is sent
+   * again after a reconnect, instead of one for each of its tokens.
+   */
+  protected override apply(
+    ...[input, events, subscribers, options]: Parameters<HttpAgent["apply"]>
+  ): ReturnType<HttpAgent["apply"]> {
+    const merged = { coalesce: true, ...options };
+    return super.apply(input, events, subscribers, merged);
+  }
+
+  /**
    * Fetch persisted messages for a thread from the runtime's history endpoint.
    *
    * Unlike `connect()`/`run()`, this is a plain JSON POST (not SSE) and does
@@ -351,6 +357,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
         method: "agent/history",
         params: { agentId: this.agentId },
         body: {
+          protocolVersion: PROTOCOL_VERSION,
           threadId: request.threadId,
           beforeMessageId: request.beforeMessageId,
           limit: request.limit,
@@ -362,6 +369,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       }
       url = `${this.runtimeUrl}/agent/${encodeURIComponent(this.agentId)}/history`;
       body = JSON.stringify({
+        protocolVersion: PROTOCOL_VERSION,
         threadId: request.threadId,
         beforeMessageId: request.beforeMessageId,
         limit: request.limit,
@@ -384,7 +392,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       });
     }
     return {
-      messages: payload.messages,
+      messages: readMessages(payload.messages),
       hasMore: payload.hasMore,
       oldestMessageId: payload.oldestMessageId ?? null,
     };
@@ -658,92 +666,4 @@ export class StatelessAjoraRuntimeAgent extends HttpAgent {
     cloned.statelessUrl = this.statelessUrl;
     return cloned;
   }
-}
-
-/**
- * Send an AG-UI request and stream its events. Every request has to go through
- * here: AG-UI's own `HttpAgent.run` cannot read a streamed body in React Native.
- *
- * Every failure of the stream leaves here as an `AjoraError`.
- */
-function streamEvents(
-  url: string,
-  requestInit: RequestInit,
-  signal: AbortSignal,
-  { isRun }: { isRun: boolean },
-): Observable<BaseEvent> {
-  return new Observable((subscriber) => {
-    // Detaching from a run, e.g. on a thread switch, only unsubscribes. The
-    // request needs its own controller, or it would stay open until the server
-    // answers.
-    const request = new AbortController();
-    const abort = () => request.abort();
-    if (signal.aborted) abort();
-    signal.addEventListener("abort", abort);
-
-    let hasEvents = false;
-    let isRunOpen = false;
-    const events = transformHttpEventStream(
-      patchedRunHttpRequest(
-        url,
-        { ...requestInit, signal: request.signal },
-        runHttpRequest,
-      ),
-    ).subscribe({
-      next: (event) => {
-        hasEvents = true;
-        if (event.type === EventType.RUN_STARTED) {
-          isRunOpen = true;
-        } else if (
-          event.type === EventType.RUN_FINISHED ||
-          event.type === EventType.RUN_ERROR
-        ) {
-          isRunOpen = false;
-        }
-        subscriber.next(event);
-      },
-      error: (error) => {
-        // A stopped request ends quietly. How it fails depends on the fetch
-        // implementation and on how far it got: an abort error, a parse error
-        // of a truncated event, or a network error.
-        if (signal.aborted) {
-          subscriber.complete();
-          return;
-        }
-        const failure = AjoraError.from(error, { fallback: "network" });
-        subscriber.error(
-          hasEvents && (failure.kind === "network" || failure.kind === "timeout")
-            ? AjoraError.from(failure, { kind: "interrupted" })
-            : failure,
-        );
-      },
-      complete: () => {
-        if (signal.aborted) {
-          subscriber.complete();
-        } else if (isRunOpen) {
-          // A proxy or a crashed server can end the response cleanly halfway.
-          // Without this, a cut-off answer would look like a complete one.
-          subscriber.error(
-            new AjoraError(
-              "The stream ended before the run did: no RUN_FINISHED or RUN_ERROR event arrived",
-              { kind: "interrupted" },
-            ),
-          );
-        } else if (isRun && !hasEvents) {
-          subscriber.error(
-            new AjoraError("The agent answered without any AG-UI event", {
-              kind: "protocol",
-            }),
-          );
-        } else {
-          subscriber.complete();
-        }
-      },
-    });
-    return () => {
-      events.unsubscribe();
-      signal.removeEventListener("abort", abort);
-      abort();
-    };
-  });
 }

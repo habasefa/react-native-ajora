@@ -13,7 +13,7 @@ import {
   useAjoraChatConfiguration,
   AjoraChatDefaultLabels,
 } from "../../providers/AjoraChatConfigurationProvider";
-import { UserMessage } from "@ag-ui/core";
+import { UserMessage } from "../../../ag-ui";
 import { renderSlot, WithSlots } from "../../lib/slots";
 import RichText from "../../../markdown/RichText";
 import type { MarkdownTheme } from "../../../markdown/markdownStyle";

@@ -77,7 +77,7 @@ vi.mock("react-native", () => ({
   },
 }));
 
-vi.mock("@ag-ui/client", () => ({
+vi.mock("../../../ag-ui", () => ({
   AbstractAgent: class {},
 }));
 

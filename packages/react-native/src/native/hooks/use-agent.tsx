@@ -1,12 +1,11 @@
 import { useAjora } from "../providers/AjoraProvider";
 import { useMemo, useEffect, useReducer, useRef } from "react";
 import { AjoraError, DEFAULT_AGENT_ID } from "../../shared";
-import { AbstractAgent } from "@ag-ui/client";
+import { AbstractAgent } from "../../ag-ui";
 import {
   ProxiedAjoraRuntimeAgent,
   AjoraCoreRuntimeConnectionStatus,
 } from "../../core";
-import { installThinkingSubscriber } from "../lib/thinking-subscriber";
 import { useAjoraHaptics } from "./use-haptics";
 
 export enum UseAgentUpdate {
@@ -128,10 +127,6 @@ export function useAgent({ agentId, updates }: UseAgentProps = {}) {
     stableHeaders,
     ajora,
   ]);
-
-  useEffect(() => {
-    installThinkingSubscriber(agent);
-  }, [agent]);
 
   useEffect(() => {
     if (updateFlags.length === 0) {

@@ -12,7 +12,7 @@ import type {
   NativeSyntheticEvent,
 } from "react-native";
 import type { FlashListRef } from "@shopify/flash-list";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "../../ag-ui";
 
 /** Within this distance of the end, the scroll-to-bottom button is hidden. */
 const AT_BOTTOM_DISTANCE = 100;

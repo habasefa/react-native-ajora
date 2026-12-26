@@ -22,7 +22,11 @@ import { merge } from "ts-deepmerge";
 import { useAjora } from "../../providers/AjoraProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import type { AjoraCoreReact } from "../../lib/react-core";
-import { AbstractAgent } from "@ag-ui/client";
+import {
+  mediaPart,
+  type AbstractAgent,
+  type UserMessage,
+} from "../../../ag-ui";
 import { renderSlot, SlotValue } from "../../lib/slots";
 import {
   computeRegenerateSlice,
@@ -34,7 +38,6 @@ import { ChatSheetProvider } from "../sheets/SheetHost";
 import UserMessageActionSheet from "../sheets/UserMessageActionSheet";
 import { BottomSheetModal } from "@gorhom/bottom-sheet";
 import * as Clipboard from "expo-clipboard";
-import { UserMessage } from "@ag-ui/core";
 import { DEFAULT_MODEL_ID } from "../../../shared/constants";
 import { AjoraRenderBoundary } from "../AjoraRenderBoundary";
 import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
@@ -48,7 +51,7 @@ type UserMessageContentPart = Exclude<UserMessageContent, string>[number];
 /**
  * Build the ag-ui multimodal `content` for a user message. Text-only inputs
  * stay as a plain string (simpler wire format, no backend re-work); any
- * attachments upgrade the payload to the structured array with `binary` parts.
+ * attachments upgrade the payload to an array with a part for each of them.
  *
  * Callers must guarantee every attachment has `remoteUrl` set — the chat
  * input's `canSend` gate blocks send while any upload is in flight or errored,
@@ -68,13 +71,12 @@ function buildUserMessageContent(
   }
   for (const a of attachments) {
     if (!a.remoteUrl) continue;
-    parts.push({
-      type: "binary",
-      url: a.remoteUrl,
-      mimeType: a.mimeType,
-      filename: a.displayName,
-      ...(a.remoteKey ? { id: a.remoteKey } : {}),
-    });
+    parts.push(
+      mediaPart(
+        { type: "url", value: a.remoteUrl, mimeType: a.mimeType },
+        { id: a.remoteKey, filename: a.displayName },
+      ),
+    );
   }
   // Fallback if every attachment was somehow URL-less.
   return parts.length > 0 ? parts : text;
@@ -615,7 +617,8 @@ function AjoraChatInner({
         setFailure({ error: result.error, recovery });
         return;
       }
-      if (agent.messages[agent.messages.length - 1]?.role !== "user") return;
+      const last = agent.messages.filter(({ role }) => role !== "reasoning").at(-1);
+      if (last?.role !== "user") return;
     }
 
     // Otherwise the model would continue the unfinished answer, or its provider
@@ -727,17 +730,7 @@ function AjoraChatInner({
     ? "processing"
     : (finalInputProps.mode ?? "input");
 
-  // `agent.messages` is mutated in place by @ag-ui/client during streaming,
-  // and `useAgent`'s `onMessagesChanged` subscription calls `forceUpdate()`
-  // on every mutation — so we get a fresh render any time the content
-  // changes. Previously this used `JSON.stringify(agent.messages)` as the
-  // memo dep, which is O(n * avgContentLength) on every render and turned
-  // into a hot path as conversations grew (dropping frames during streaming
-  // and contributing to the "stuck / crash" symptom).
-  //
-  // Just allocate a fresh array every render instead. The spread is O(n)
-  // with a tiny constant factor (pointer copies) and React's VDOM diff on
-  // the resulting props is what actually prevents unnecessary child work.
+  // The agent adds to its own array, so a memo of it would never see a change.
   const messages = [...agent.messages];
 
   const finalProps = merge(mergedProps, {

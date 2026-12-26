@@ -1,40 +1,52 @@
-import { useEffect, useState } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { useAgent } from "./use-agent";
-import {
-  getLiveThinking,
-  installThinkingSubscriber,
-  subscribeLiveThinking,
-} from "../lib/thinking-subscriber";
+import { toThinkingBlock } from "../lib/shown-messages";
 import type { LiveThinkingState } from "../types/thinking";
 
 export interface UseLiveThinkingProps {
   agentId?: string;
 }
 
+const IDLE: LiveThinkingState = { text: "", isActive: false };
+
 /**
- * Live snapshot of the in-flight thinking buffer for an agent.
- *
- * Returns `{ title, text, isActive }`. `isActive` is true while a thinking
- * stream is open (between `THINKING_START` and the next `TEXT_MESSAGE_START`
- * or `THINKING_END`). When idle, `text` is empty.
- *
- * Intended for the in-flight indicator only — persisted thinking lives on the
- * assistant message itself (see {@link AjoraAssistantMessage.thinking}).
+ * What an agent is thinking right now. Empty as soon as the answer starts:
+ * from then on it is part of that message, see
+ * {@link AjoraAssistantMessage.thinking}.
  */
 export function useLiveThinking({
   agentId,
 }: UseLiveThinkingProps = {}): LiveThinkingState {
   const { agent } = useAgent({ agentId, updates: [] });
-  const [state, setState] = useState<LiveThinkingState>(() =>
-    getLiveThinking(agent),
+
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const { unsubscribe } = agent.subscribe({
+        onMessagesChanged: onChange,
+        onRunFinalized: onChange,
+        onRunFailed: onChange,
+      });
+      return unsubscribe;
+    },
+    [agent],
   );
+  // A message that did not change stays the same object.
+  const getThought = () => {
+    if (!agent.isRunning) return undefined;
+    let index = agent.messages.length - 1;
+    while (agent.messages[index]?.subagentRunId) index--;
+    const last = agent.messages[index];
+    return last?.role === "reasoning" ? last : undefined;
+  };
+  const thought = useSyncExternalStore(subscribe, getThought, getThought);
 
-  useEffect(() => {
-    installThinkingSubscriber(agent);
-    setState(getLiveThinking(agent));
-    const unsubscribe = subscribeLiveThinking(agent, setState);
-    return unsubscribe;
-  }, [agent]);
-
-  return state;
+  return useMemo(() => {
+    if (!thought) return IDLE;
+    const { title, text, endedAt } = toThinkingBlock([thought]);
+    return {
+      ...(title ? { title } : {}),
+      text,
+      isActive: endedAt === undefined,
+    };
+  }, [thought]);
 }

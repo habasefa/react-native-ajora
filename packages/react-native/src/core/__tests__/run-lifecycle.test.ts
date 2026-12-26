@@ -1,4 +1,4 @@
-import { AbstractAgent, HttpAgent, type Message } from "@ag-ui/client";
+import { AbstractAgent, HttpAgent, type Message } from "../../ag-ui";
 import { Observable } from "rxjs";
 import { z } from "zod";
 import { AjoraCore, AjoraCoreErrorCode } from "../core";

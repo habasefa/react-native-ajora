@@ -6,7 +6,7 @@ import { render, cleanup, act } from "@testing-library/react";
 import { useLiveThinking } from "../use-live-thinking";
 import { useAjora } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
-import { AgentSubscriber, EventType } from "@ag-ui/client";
+import type { AgentSubscriber } from "../../../ag-ui";
 
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
 vi.mock("../../providers/AjoraProvider", () => ({
@@ -30,13 +30,9 @@ function createMockAgent() {
       subscribers.push(handlers);
       return { unsubscribe: () => {} };
     }),
-    fire(event: any) {
-      for (const s of subscribers) {
-        s.onEvent?.({
-          event,
-          messages: fakeAgent.messages,
-        } as any);
-      }
+    show(...messages: any[]) {
+      fakeAgent.messages = messages;
+      for (const s of subscribers) s.onMessagesChanged?.({ messages } as any);
     },
   };
   return fakeAgent;
@@ -71,35 +67,35 @@ describe("useLiveThinking", () => {
     vi.clearAllMocks();
   });
 
-  it("starts idle and updates on streaming events", () => {
+  const thought = (content: string, metadata: object) => ({
+    id: "r",
+    role: "reasoning",
+    content,
+    metadata,
+  });
+
+  it("shows what the agent thinks until its answer starts", () => {
     render(<TestComponent />);
     expect(renderedState).toEqual({ text: "", isActive: false });
 
-    act(() => {
-      agent.fire({ type: EventType.THINKING_START, title: "Plan" });
-    });
-    expect(renderedState).toEqual({
-      title: "Plan",
-      text: "",
-      isActive: true,
-    });
+    agent.isRunning = true;
+    act(() => agent.show(thought("", { title: "Plan", startedAt: 1 })));
+    expect(renderedState).toEqual({ title: "Plan", text: "", isActive: true });
 
-    act(() => {
-      agent.fire({
-        type: EventType.THINKING_TEXT_MESSAGE_CONTENT,
-        delta: "hi",
-      });
-    });
-    expect(renderedState.text).toBe("hi");
-    expect(renderedState.isActive).toBe(true);
+    act(() => agent.show(thought("hi", { title: "Plan", startedAt: 1 })));
+    expect(renderedState).toMatchObject({ text: "hi", isActive: true });
 
-    act(() => {
-      agent.fire({
-        type: EventType.TEXT_MESSAGE_START,
-        messageId: "x",
-        role: "assistant",
-      });
-    });
+    const done = thought("hi", { title: "Plan", startedAt: 1, endedAt: 2 });
+    act(() => agent.show(done));
+    expect(renderedState).toMatchObject({ text: "hi", isActive: false });
+
+    act(() => agent.show(done, { id: "x", role: "assistant", content: "" }));
+    expect(renderedState).toEqual({ text: "", isActive: false });
+  });
+
+  it("shows nothing when the run ended while the agent was thinking", () => {
+    agent.messages = [thought("hi", { startedAt: 1 })];
+    render(<TestComponent />);
     expect(renderedState).toEqual({ text: "", isActive: false });
   });
 });

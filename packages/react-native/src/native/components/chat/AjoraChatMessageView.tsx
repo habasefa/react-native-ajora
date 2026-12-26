@@ -1,7 +1,8 @@
 import * as React from "react";
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
 import { AjoraCoreErrorCode } from "../../../core";
-import { dedupeMessagesById } from "../../lib/dedupe-messages";
+import type { AjoraAssistantMessage } from "../../types/thinking";
+import { toShownMessages } from "../../lib/shown-messages";
 import { renderSlot, shallowEqual, WithSlots } from "../../lib/slots";
 import AjoraChatAssistantMessage from "./AjoraChatAssistantMessage";
 import AjoraChatUserMessage from "./AjoraChatUserMessage";
@@ -11,7 +12,7 @@ import {
   AssistantMessage,
   Message,
   UserMessage,
-} from "@ag-ui/core";
+} from "../../../ag-ui";
 import { useRenderActivityMessage, useRenderCustomMessages } from "../../hooks";
 import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
 import {
@@ -65,7 +66,7 @@ const MemoizedAssistantMessage = React.memo(
     textRenderer,
     isCutOff,
   }: {
-    message: AssistantMessage;
+    message: AjoraAssistantMessage;
     messages: Message[];
     isRunning: boolean;
     onRegenerate?: (message: AssistantMessage) => void;
@@ -86,6 +87,7 @@ const MemoizedAssistantMessage = React.memo(
   (prevProps, nextProps) => {
     if (prevProps.message.id !== nextProps.message.id) return false;
     if (prevProps.message.content !== nextProps.message.content) return false;
+    if (prevProps.message.thinking !== nextProps.message.thinking) return false;
     if (prevProps.isCutOff !== nextProps.isCutOff) return false;
 
     const prevToolCalls = prevProps.message.toolCalls;
@@ -425,8 +427,10 @@ export function useRenderMessage({
   );
 }
 
+const NO_MESSAGES: Message[] = [];
+
 export function AjoraChatMessageView({
-  messages = [],
+  messages: agentMessages = NO_MESSAGES,
   assistantMessage,
   userMessage,
   thinkingIndicator,
@@ -445,6 +449,11 @@ export function AjoraChatMessageView({
   onRetryError,
   ...props
 }: AjoraChatMessageViewProps) {
+  const messages = React.useMemo(
+    () => toShownMessages(agentMessages),
+    [agentMessages],
+  );
+
   // Determine if we should show the thinking indicator
   // Show when running, except when waiting for tool execution (isToolCall).
   // We WANT to show it after tool execution ends (isToolResult), so we don't exclude that.
@@ -473,11 +482,6 @@ export function AjoraChatMessageView({
       })
     : null;
 
-  const deduplicatedMessages = React.useMemo(
-    () => dedupeMessagesById(messages),
-    [messages],
-  );
-
   const renderMessage = useRenderMessage({
     messages,
     isRunning,
@@ -491,7 +495,7 @@ export function AjoraChatMessageView({
     assistantTextRenderer,
   });
 
-  const messageElements: React.ReactElement[] = deduplicatedMessages
+  const messageElements: React.ReactElement[] = messages
     .map((message, index) => renderMessage(message, index))
     .filter(Boolean) as React.ReactElement[];
 

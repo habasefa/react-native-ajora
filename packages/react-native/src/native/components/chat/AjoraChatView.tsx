@@ -24,13 +24,13 @@ import {
 import { WithSlots, renderSlot } from "../../lib/slots";
 import AjoraChatInput, { AjoraChatInputProps } from "./AjoraChatInput";
 import { Suggestion } from "../../../core";
-import { AssistantMessage, Message } from "@ag-ui/core";
+import { AssistantMessage, Message } from "../../../ag-ui";
 import AjoraChatSuggestionView from "./AjoraChatSuggestionView";
 import {
   AjoraChatScrollToBottomButton,
   AjoraChatScrollView,
 } from "./AjoraChatScrollView";
-import { dedupeMessagesById } from "../../lib/dedupe-messages";
+import { toShownMessages } from "../../lib/shown-messages";
 import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
   useRenderMessage,
@@ -340,11 +340,8 @@ function AjoraChatViewInner({
     </View>
   ) : null;
 
-  // Deduplicate messages once for the FlashList path. FlashList requires
-  // unique keyExtractor outputs and streaming can briefly emit the same id
-  // before settling. Dedup at this level so both `data` and the
-  // question tracking inside `useChatScroll` see the same array.
-  const dedupedMessages = useMemo(() => dedupeMessagesById(messages), [messages]);
+  // The list and the scrolling have to go by the same messages.
+  const shownMessages = useMemo(() => toShownMessages(messages), [messages]);
 
   // Single-message renderer used by FlashList. The hook captures the
   // ag-ui custom-message + activity-message render context plus the
@@ -352,7 +349,7 @@ function AjoraChatViewInner({
   // closure inline) lets renderItem stay referentially stable across
   // renders that don't change its deps.
   const renderMessage = useRenderMessage({
-    messages: dedupedMessages,
+    messages: shownMessages,
     isRunning,
     onRegenerate: messageViewProps.onRegenerate ?? onRegenerate,
     onMessageLongPress:
@@ -368,7 +365,7 @@ function AjoraChatViewInner({
   });
 
   // The last message decides whether the thinking indicator shows.
-  const lastMessage = dedupedMessages[dedupedMessages.length - 1];
+  const lastMessage = shownMessages[shownMessages.length - 1];
 
   // Thinking indicator gets lifted out of `AjoraChatMessageView` and into
   // FlashList's footer so it doesn't have to live inside an unvirtualized
@@ -557,7 +554,7 @@ function AjoraChatViewInner({
   const BoundScrollView = renderSlot(scrollView, AjoraChatScrollView, {
     autoScroll,
     isStreaming: isRunning,
-    messages: dedupedMessages,
+    messages: shownMessages,
     renderMessage,
     listHeaderComponent: ListHeader,
     listFooterComponent: ListFooter,

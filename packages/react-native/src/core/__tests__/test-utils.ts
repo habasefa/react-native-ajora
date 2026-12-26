@@ -1,4 +1,4 @@
-import { Message } from "@ag-ui/client";
+import { Message } from "../../ag-ui";
 import { DynamicSuggestionsConfig, FrontendTool } from "../types";
 
 export interface MockAgentOptions {

@@ -1,4 +1,4 @@
-import { Message } from "@ag-ui/core";
+import { Message } from "../../ag-ui";
 
 export interface RegenerateSlice {
   /** Messages to keep (up to and including the anchor user message). */
@@ -55,7 +55,8 @@ export function computeRegenerateSlice(
  */
 export function dropFailedAnswer(messages: ReadonlyArray<Message>): Message[] {
   const isAnswerText = (message: Message) =>
-    message.role === "assistant" && !message.toolCalls?.length;
+    message.role === "reasoning" ||
+    (message.role === "assistant" && !message.toolCalls?.length);
   let end = messages.length;
   while (end > 0 && isAnswerText(messages[end - 1])) end--;
   return messages.slice(0, end);

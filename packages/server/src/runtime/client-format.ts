@@ -80,11 +80,14 @@ const toModernMessages = (messages: Message[]): Message[] =>
     const { thinking, ...rest } = message as WithThinking;
     if (!thinking) return [message];
     const { subagentRunId } = message;
-    const reasoning = thinking.messages.map(
+    const { text: _text, messages: parts, ...metadata } = thinking;
+    const reasoning = parts.map(
       ({ id, text }): Message => ({
         id,
         role: "reasoning",
         content: text,
+        // AG-UI has no fields for the times, or for the title in older chats.
+        ...(Object.keys(metadata).length > 0 ? { metadata } : {}),
         ...(subagentRunId ? { subagentRunId } : {}),
       }),
     );

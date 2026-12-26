@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useSyncExternalStore } from "react";
-import { ToolCall, ToolMessage } from "@ag-ui/core";
+import { contentToText, type ToolCall, type ToolMessage } from "../../ag-ui";
 import { ToolCallStatus } from "../../core";
 import { DEFAULT_AGENT_ID } from "../../shared";
 import { partialJSONParse } from "../../shared";
@@ -50,7 +50,7 @@ const ToolCallRenderer = React.memo(
           toolCallId={toolCall.id}
           args={args}
           status={ToolCallStatus.Complete}
-          result={toolMessage.content}
+          result={contentToText(toolMessage.content)}
         />
       );
     } else if (isExecuting) {

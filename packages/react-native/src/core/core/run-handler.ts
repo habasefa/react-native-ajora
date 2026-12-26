@@ -6,7 +6,7 @@ import {
   RunAgentResult,
   Tool,
   ToolCall,
-} from "@ag-ui/client";
+} from "../../ag-ui";
 import { AjoraError, randomUUID, logger } from "../../shared";
 import { toRunError } from "../utils/run-error";
 import { zodToJsonSchema } from "zod-to-json-schema";
@@ -273,12 +273,21 @@ export class RunHandler {
         if (response.messages.length > 0) {
           const existing = agent.messages ?? [];
           const serverIds = new Set(response.messages.map((m) => m.id));
-          const firstShared = existing.findIndex((m) => serverIds.has(m.id));
-          const isLocal = (m: Message) => !serverIds.has(m.id);
+          const isLocal = existing.map((message, index) => {
+            // Reasoning goes with the answer after it, whatever its own id.
+            const owner =
+              message.role === "reasoning"
+                ? existing.slice(index).find(({ role }) => role !== "reasoning")
+                : message;
+            return !serverIds.has((owner ?? message).id);
+          });
+          const firstShared = Math.max(0, isLocal.indexOf(false));
           agent.setMessages([
-            ...existing.slice(0, Math.max(0, firstShared)),
+            ...existing.slice(0, firstShared),
             ...response.messages,
-            ...existing.slice(Math.max(0, firstShared)).filter(isLocal),
+            ...existing.filter(
+              (_, index) => index >= firstShared && isLocal[index],
+            ),
           ]);
         }
       } else if (response.messages.length > 0) {
@@ -448,6 +457,9 @@ export class RunHandler {
       };
     }
 
+    // A question of the agent, e.g. for an approval, is open until the next
+    // run. AG-UI refuses a run that leaves one unanswered.
+    agent.pendingInterrupts = [];
     session.hasRunError = false;
     session.failure = undefined;
     let runAgentResult: RunAgentResult;

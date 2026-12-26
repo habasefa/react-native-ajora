@@ -1,5 +1,5 @@
 import { AjoraCore } from "../core";
-import { HttpAgent } from "@ag-ui/client";
+import { HttpAgent } from "../../ag-ui";
 
 describe("AjoraCore agent ID validation", () => {
   it("should assign agent ID from registration key if agent ID is undefined", () => {

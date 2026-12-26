@@ -332,7 +332,7 @@ and feed the resulting IDs into `AjoraChat`.
 
 ## Thinking and haptics
 
-When the runtime emits AG-UI thinking events, `useLiveThinking` returns:
+`useLiveThinking` returns what the agent is thinking until its answer starts:
 
 ```tsx
 function ThinkingStatus() {

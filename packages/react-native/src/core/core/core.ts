@@ -1,4 +1,4 @@
-import { AbstractAgent, Context, State } from "@ag-ui/client";
+import { AbstractAgent, Context, State } from "../../ag-ui";
 import { AjoraError, type RuntimeModelInfo } from "../../shared";
 import {
   FrontendTool,
@@ -414,7 +414,7 @@ export class AjoraCore {
    */
   async connectAgent(
     params: AjoraCoreConnectAgentParams,
-  ): Promise<import("@ag-ui/client").RunAgentResult> {
+  ): Promise<import("../../ag-ui").RunAgentResult> {
     return this.runHandler.connectAgent(params);
   }
 
@@ -433,7 +433,7 @@ export class AjoraCore {
 
   async runAgent(
     params: AjoraCoreRunAgentParams,
-  ): Promise<import("@ag-ui/client").RunAgentResult> {
+  ): Promise<import("../../ag-ui").RunAgentResult> {
     return this.runHandler.runAgent(params);
   }
 
@@ -524,7 +524,7 @@ export class AjoraCore {
   /**
    * Internal method used by RunHandler to build frontend tools
    */
-  private buildFrontendTools(agentId?: string): import("@ag-ui/client").Tool[] {
+  private buildFrontendTools(agentId?: string): import("../../ag-ui").Tool[] {
     return this.runHandler.buildFrontendTools(agentId);
   }
 }

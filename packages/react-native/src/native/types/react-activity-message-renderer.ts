@@ -1,5 +1,5 @@
-import { ActivityMessage } from "@ag-ui/core";
-import type { AbstractAgent } from "@ag-ui/client";
+import { ActivityMessage } from "../../ag-ui";
+import type { AbstractAgent } from "../../ag-ui";
 import { z } from "zod";
 
 export interface ReactActivityMessageRenderer<TActivityContent> {

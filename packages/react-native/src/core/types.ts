@@ -1,4 +1,4 @@
-import { ToolCall } from "@ag-ui/client";
+import { ToolCall } from "../ag-ui";
 import { z } from "zod";
 import type Ionicons from "@react-native-vector-icons/ionicons/static";
 import type { ComponentProps } from "react";

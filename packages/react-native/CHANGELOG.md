@@ -6,12 +6,34 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+### Upgrading
+
+- The library is built on AG-UI 1.x. An app that has `@ag-ui/client` or
+  `@ag-ui/core` in its own dependencies needs `^1.0.8` of them, unless it only
+  needs their types: `AbstractAgent`, `AgentSubscriber`, `Message` and the other
+  message types can now be imported from `@ajora/react-native`.
+- What an agent thinks is a message of its own in `agent.messages`, with the
+  role `reasoning`. The chat still shows it with the answer that follows.
+- Files are sent as `image`, `audio`, `video` or `document` parts instead of
+  `binary`. `@ajora/server` takes both. Other servers have to understand AG-UI
+  1.x. An app that builds messages itself has to use the new parts.
+- `ThinkingBlock.startedAt` can be missing.
+
 ### Added
 
 - `disclaimerPlacement="above"` keeps the disclaimer just above the composer.
 
+### Fixed
+
+- What the agent thought stays with its answer. Before, it was gone when the
+  answer was finished, until the chat was opened again.
+- An answer that the server sends again after a lost connection is drawn at once
+  instead of token by token.
+
 ### Changed
 
+- Streaming an answer takes less than half the processor time, most of all in
+  long chats.
 - With `anchorLatestUserMessage`, regenerating an answer also moves its question
   to the top, and the question stays there after a short answer instead of
   dropping to the end of the list.

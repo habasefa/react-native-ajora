@@ -10,7 +10,7 @@ import { render, RenderOptions, RenderResult } from "@testing-library/react";
 import { AjoraCoreReact } from "../../lib/react-core";
 import { AjoraContextValue } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
-import { AbstractAgent } from "@ag-ui/client";
+import { AbstractAgent } from "../../../ag-ui";
 
 // Re-export the mock agent from core tests for reuse
 export { MockAgent } from "../../../core/__tests__/test-utils";

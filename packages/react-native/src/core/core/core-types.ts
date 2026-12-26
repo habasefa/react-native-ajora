@@ -1,4 +1,4 @@
-import { AbstractAgent, Context, Tool } from "@ag-ui/client";
+import { AbstractAgent, Context, Tool } from "../../ag-ui";
 import type { SuggestionsConfig, Suggestion } from "../types";
 import type { AjoraError, RuntimeModelInfo } from "../../shared";
 

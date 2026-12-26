@@ -9,7 +9,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { FlashList, FlashListRef } from "@shopify/flash-list";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "../../../ag-ui";
 import Ionicons from "@react-native-vector-icons/ionicons/static";
 import { useChatScroll } from "../../hooks/use-chat-scroll";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";

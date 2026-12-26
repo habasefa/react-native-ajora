@@ -1,4 +1,4 @@
-import { Message } from "@ag-ui/client";
+import { Message } from "../../ag-ui";
 
 describe("Import Test", () => {
   it("should import Message type", () => {

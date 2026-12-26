@@ -4,7 +4,7 @@
 import React from "react";
 import TestRenderer, { act } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Message } from "@ag-ui/core";
+import type { Message } from "../../../ag-ui";
 import {
   useChatScroll,
   type UseChatScrollOptions,

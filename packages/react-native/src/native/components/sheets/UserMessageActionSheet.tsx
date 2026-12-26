@@ -6,7 +6,7 @@ import {
 import React, { forwardRef, useCallback, useMemo } from "react";
 import { StyleSheet, Text, View, Pressable } from "react-native";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
-import { UserMessage } from "@ag-ui/core";
+import { UserMessage } from "../../../ag-ui";
 import Ionicons from "@react-native-vector-icons/ionicons/static";
 
 interface UserMessageActionSheetProps {

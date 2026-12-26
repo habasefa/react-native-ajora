@@ -15,7 +15,7 @@ import {
   type BaseEvent,
   EventType,
   HttpAgent,
-} from "@ag-ui/client";
+} from "../../../../ag-ui";
 import { Observable, of, Subject } from "rxjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -775,7 +775,10 @@ describe("renderers and tools given to the provider", () => {
 describe("copying a user message", () => {
   const parts = [
     { type: "text", text: "look at this" },
-    { type: "binary", mimeType: "image/png", url: "https://x.example/a.png" },
+    {
+      type: "image",
+      source: { type: "url", value: "https://x.example/a.png", mimeType: "image/png" },
+    },
   ];
 
   it("copies the text next to attachments from the message options", async () => {
@@ -1222,7 +1225,15 @@ describe("chat options", () => {
 
     // The stored file was converted: the message describes that one.
     expect(agent.messages[0].content).toEqual([
-      expect.objectContaining({ mimeType: "image/jpeg", filename: "a.jpg" }),
+      {
+        type: "image",
+        source: {
+          type: "url",
+          value: "https://cdn.example/a.jpg",
+          mimeType: "image/jpeg",
+        },
+        metadata: { filename: "a.jpg" },
+      },
     ]);
   });
 

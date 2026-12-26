@@ -590,6 +590,19 @@ describe("end of a run", () => {
     },
   );
 
+  it("reports the error to an app that can show it", async () => {
+    const fallbackMessage = vi.fn(() => undefined);
+    const { runner } = setup({ fallbackMessage });
+    const run = start(runner, "run-1", () => Promise.resolve());
+    await run.done;
+
+    expect(fallbackMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: "run-1", headers: expect.any(Object) }),
+    );
+    expect(run.events.at(-1)?.type).toBe(EventType.RUN_ERROR);
+    expect(textOf(run.events)).toBe("");
+  });
+
   it("does not treat a fallback message as an answer", async () => {
     const onSave = vi.fn();
     const hooks = { beforeRun: beforeRunMock, onSave };

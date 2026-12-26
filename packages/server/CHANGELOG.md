@@ -5,10 +5,6 @@ All notable changes to `@ajora/server` will be documented here. The format follo
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-26
-
-The first stable release. Nothing breaks when you update from 0.1.2.
-
 ### Fixed
 
 - An answer that was regenerated is replaced in the stored chat. Before, opening

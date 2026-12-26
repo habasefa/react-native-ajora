@@ -85,7 +85,6 @@ export const reactNative = {
   TextInput,
   StyleSheet: {
     absoluteFill: {},
-    absoluteFillObject: {},
     hairlineWidth: 1,
     create: (styles: unknown) => styles,
     flatten: (style: unknown) => style,

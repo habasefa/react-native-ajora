@@ -7,6 +7,8 @@ import React from "react";
  */
 export type SlotValue<C extends React.ComponentType<any>> =
   | C
+  // Not only `C`, which can have parts of its own, like `EmptyState.Title`.
+  | React.ComponentType<React.ComponentProps<C>>
   | string
   | Partial<React.ComponentProps<C>>;
 

@@ -91,6 +91,11 @@ export type AjoraChatProps = Omit<
   agentId?: string;
   modelId?: string;
   threadId?: string;
+  /**
+   * The thread has no messages yet, so the chat opens with the empty state
+   * instead of the loading state. Defaults to `true` without a `threadId`.
+   */
+  isNewThread?: boolean;
   labels?: Partial<AjoraChatLabels>;
   chatView?: SlotValue<typeof AjoraChatView>;
   isModalDefaultOpen?: boolean;
@@ -199,6 +204,7 @@ function AjoraChatInner({
   chatView,
   isModalDefaultOpen,
   isLoading = false,
+  isNewThread,
   starterSuggestions,
   suggestions: controlledSuggestions,
   textSelectable,
@@ -651,7 +657,10 @@ function AjoraChatInner({
       isRunning: agent.isRunning,
       // Surface initial-load progress to the chat view so it can show a
       // loading indicator instead of an empty-state flash on thread switch.
-      isLoading: isLoading || isLoadingHistory,
+      isLoading:
+        isLoading ||
+        (isLoadingHistory &&
+          !(isNewThread ?? !(threadId ?? existingConfig?.threadId))),
       isLoadingEarlier: isLoadingMoreHistory,
       hasEarlierMessages: hasMoreHistory,
       onLoadEarlier: hasMoreHistory ? loadEarlierMessages : undefined,

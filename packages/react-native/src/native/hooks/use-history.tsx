@@ -14,7 +14,10 @@ export interface UseHistoryProps {
 }
 
 export interface UseHistoryResult {
-  /** True while the initial page is loading for the current threadId. */
+  /**
+   * True until the first page of the current threadId is there or has failed,
+   * including the wait for the runtime connection.
+   */
   isLoading: boolean;
   /** True while a "load earlier" page is in flight. */
   isLoadingMore: boolean;
@@ -59,6 +62,8 @@ export function useHistory({
   const { agent } = useAgent({ agentId: resolvedAgentId });
 
   const [isLoading, setIsLoading] = useState(false);
+  // The last thread whose first page arrived or failed.
+  const [settledThreadId, setSettledThreadId] = useState<string | null>(null);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [oldestMessageId, setOldestMessageId] = useState<string | null>(null);
@@ -159,6 +164,7 @@ export function useHistory({
         initialAbortRef.current === controller
       ) {
         setIsLoading(false);
+        setSettledThreadId(target);
       }
     }
   }, []);
@@ -263,7 +269,9 @@ export function useHistory({
   );
 
   return {
-    isLoading,
+    // Not only while a request runs: before it starts, an empty list would
+    // look like an empty thread.
+    isLoading: isLoading || (!!threadId && settledThreadId !== threadId),
     isLoadingMore,
     hasMore,
     error,

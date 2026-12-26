@@ -9,6 +9,9 @@ project follows semantic versioning where practical during the pre-1.0 period.
 ### Added
 
 - `AjoraChatErrorMessage` accepts an `icon`, for example your logo.
+- `AjoraChat` accepts `isNewThread`: a thread that has no messages yet opens on
+  the empty state instead of the loading state. It is the default without a
+  `threadId`.
 
 ### Changed
 
@@ -16,6 +19,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
   to the settings, instead of in a system alert that was always in English.
   `requestCameraPermission` and `requestMediaLibraryPermission` no longer show
   anything themselves; `takePhoto` and `pickImages` return `deniedPermission`.
+- With `disclaimerPlacement="list"` the disclaimer is centred and shows only below
+  a finished answer, no longer below an error.
 - Development builds log each error to the console, with its kind, status and
   request ID. This replaces "Details" in the error message and the label
   `errorDetails`.
@@ -24,8 +29,16 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 - Text that an agent writes before a tool call no longer disappears when it
   calls another tool after the result.
+- The spinner of an uploading attachment covers its preview again on React Native
+  0.88, which removed `StyleSheet.absoluteFillObject`.
+- TypeScript accepts your own component for every slot; `emptyState` and some
+  others required a cast.
 - The composer no longer stays half transparent after it loses and regains focus.
 - The full-screen error stays in view while the keyboard is open.
+- Opening an existing thread no longer flashes the empty state while the runtime
+  connects, and `useHistory().isLoading` is true from the first render.
+- An opened thread appears at its last message instead of jumping there, and the
+  scroll-to-bottom button no longer flashes meanwhile.
 
 ## [0.2.0] - 2026-12-25
 

@@ -128,6 +128,7 @@ export function AjoraChatScrollView({
   const {
     scrollViewRef,
     isAtBottom,
+    isPositioned,
     bottomSpacer,
     scrollToBottom,
     handleScroll,
@@ -184,7 +185,9 @@ export function AjoraChatScrollView({
   );
 
   return (
-    <View style={[styles.scrollViewWrapper, style]}>
+    <View
+      style={[styles.scrollViewWrapper, !isPositioned && styles.hidden, style]}
+    >
       <FlashList
         ref={scrollViewRef as React.RefObject<FlashListRef<Message>>}
         data={messages}
@@ -248,6 +251,9 @@ const styles = StyleSheet.create({
   scrollViewWrapper: {
     flex: 1,
     position: "relative",
+  },
+  hidden: {
+    opacity: 0,
   },
   scrollToBottomButton: {
     position: "absolute",

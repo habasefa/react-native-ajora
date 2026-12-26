@@ -76,6 +76,7 @@ import { AjoraChatUserMessage } from "../AjoraChatUserMessage";
 import * as Clipboard from "expo-clipboard";
 import { z } from "zod";
 import { AjoraError } from "../../../../shared";
+import { AjoraCore } from "../../../../core";
 import { useHumanInTheLoop } from "../../../hooks/use-human-in-the-loop";
 import { AjoraProvider, type AjoraProviderProps } from "../../../providers/AjoraProvider";
 
@@ -1113,6 +1114,40 @@ describe("chat options", () => {
     const node = screen.getByText(disclaimer) as any;
     const composer = screen.getByTestId("ajora-chat-input") as any;
     expect(composer.contains(node)).toBe(false);
+  });
+
+  it("opens a new thread on the greeting, any other on the loading state", async () => {
+    const pending = vi
+      .spyOn(AjoraCore.prototype, "loadHistory")
+      .mockReturnValue(new Promise(() => {}));
+    const slots = {
+      emptyState: () => <b>greeting</b>,
+      loadingState: () => <b>loading</b>,
+    };
+    await renderChat(<App threadId="t1" {...slots} />);
+    expect(screen.getByText("loading")).toBeTruthy();
+    expect(screen.queryByText("greeting")).toBeNull();
+    cleanup();
+
+    await renderChat(<App threadId="t1" isNewThread {...slots} />);
+    expect(screen.getByText("greeting")).toBeTruthy();
+    pending.mockRestore();
+  });
+
+  it("shows the disclaimer of the conversation only below an answer", async () => {
+    agent.script = failBeforeStart;
+    agent.messages = history();
+    await renderChat(
+      <App
+        labels={{ chatDisclaimerText: disclaimer }}
+        inputProps={{ disclaimerPlacement: "list" }}
+      />,
+    );
+    expect(screen.getByText(disclaimer)).toBeTruthy();
+
+    type("next");
+    await pressSend();
+    expect(screen.queryByText(disclaimer)).toBeNull();
   });
 
   it("hides the toolbar of a compact composer until it is used", async () => {

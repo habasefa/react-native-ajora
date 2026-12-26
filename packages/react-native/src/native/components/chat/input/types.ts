@@ -92,7 +92,7 @@ export interface AjoraChatInputProps {
    *  effect with a custom `textInput`. */
   compactWhenIdle?: boolean;
   /** `"input"` keeps the disclaimer under the composer. `"list"` shows it after
-   *  the last message, where it scrolls with the conversation. */
+   *  a finished answer, where it scrolls with the conversation. */
   disclaimerPlacement?: "input" | "list";
   /**
    * Callback when message is submitted. The composer clears itself right

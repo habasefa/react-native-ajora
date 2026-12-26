@@ -22,6 +22,11 @@ const RESUME_FOLLOWING_DISTANCE = 4;
 const NEAR_TOP_DISTANCE = 200;
 /** Frames in which a jump that did not arrive is repeated. */
 const MAX_SCROLL_RETRIES = 10;
+/** The list is shown after this time even if it did not reach its position. */
+const MAX_HIDDEN_MS = 500;
+/** Frames the list has to rest at its end first: rows are still being measured,
+ *  and an end that is right for one frame can move again in the next. */
+const SETTLED_FRAMES = 3;
 
 export interface UseChatScrollOptions {
   /** Follow new and growing content. */
@@ -43,6 +48,9 @@ export interface UseChatScrollOptions {
 export interface UseChatScrollResult {
   scrollViewRef: RefObject<FlashListRef<Message> | null>;
   isAtBottom: boolean;
+  /** Whether the list reached its first position. Before that it would be seen
+   *  jumping there. */
+  isPositioned: boolean;
   /** Height to leave empty after the list footer. */
   bottomSpacer: number;
   scrollToBottom: (animated?: boolean) => void;
@@ -79,6 +87,8 @@ export function useChatScroll({
 
   const scrollViewRef = useRef<FlashListRef<Message>>(null);
   const [isAtBottom, setIsAtBottom] = useState(true);
+  const [isPositioned, setIsPositioned] = useState(false);
+  const settled = useRef({ end: -1, frames: 0 });
   const [bottomSpacer, setBottomSpacer] = useState(0);
   const metrics = useRef({
     viewport: 0,
@@ -198,7 +208,10 @@ export function useChatScroll({
     }
 
     const distance = end - size.offset;
-    setIsAtBottom(distance <= AT_BOTTOM_DISTANCE);
+    // While following, the list is on its way to the end.
+    setIsAtBottom(
+      distance <= AT_BOTTOM_DISTANCE || (enabled && following.current),
+    );
     if (distance <= 1) requestedEnd.current = null;
 
     if (restoreOffset.current !== null) {
@@ -206,6 +219,16 @@ export function useChatScroll({
       list.scrollToOffset({ offset: restoreOffset.current, animated: false });
       restoreOffset.current = null;
       return;
+    }
+
+    if (!isPositioned && !needsLayout) {
+      const isResting = !enabled || (distance <= 1 && settled.current.end === end);
+      settled.current = {
+        end,
+        frames: isResting ? settled.current.frames + 1 : 0,
+      };
+      if (settled.current.frames >= SETTLED_FRAMES) setIsPositioned(true);
+      else schedule();
     }
 
     const shouldFollow =
@@ -274,12 +297,13 @@ export function useChatScroll({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorLatestUserMessage, isStreaming, schedule, threadId, userId]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    const timer = setTimeout(() => setIsPositioned(true), MAX_HIDDEN_MS);
+    return () => {
+      clearTimeout(timer);
       if (frame.current !== null) cancelAnimationFrame(frame.current);
-    },
-    [],
-  );
+    };
+  }, []);
 
   const handleScroll = useCallback(
     ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -292,9 +316,14 @@ export function useChatScroll({
 
       // Negative while iOS bounces past the end, which still counts as the end.
       const distance = Math.max(0, size.content - size.viewport) - size.offset;
-      setIsAtBottom(distance <= AT_BOTTOM_DISTANCE);
       if (interacting.current) {
         following.current = distance <= RESUME_FOLLOWING_DISTANCE;
+      }
+      setIsAtBottom(
+        distance <= AT_BOTTOM_DISTANCE || (enabled && following.current),
+      );
+      if (interacting.current) {
+        // Only the reader moves the list now.
       } else if (following.current) {
         // The platform moves the list by itself when content briefly shrinks.
         schedule();
@@ -305,7 +334,7 @@ export function useChatScroll({
       if (isNearTop && !nearTop.current) onScrolledToTop?.();
       nearTop.current = isNearTop;
     },
-    [onScrolledToTop, schedule],
+    [enabled, onScrolledToTop, schedule],
   );
 
   const handleScrollBeginDrag = useCallback(() => {
@@ -379,6 +408,7 @@ export function useChatScroll({
   return {
     scrollViewRef,
     isAtBottom,
+    isPositioned,
     bottomSpacer,
     scrollToBottom,
     handleScroll,

@@ -529,7 +529,10 @@ function AjoraChatViewInner({
   // Order matches the previous DOM order inside `AjoraChatMessageView` so
   // visual behavior is unchanged.
   const showDisclaimer =
-    inputProps?.disclaimerPlacement === "list" && !isEmpty && !isRunning;
+    inputProps?.disclaimerPlacement === "list" &&
+    lastMessage?.role === "assistant" &&
+    !isRunning &&
+    !error;
   const ListFooter = (
     <>
       {BoundThinkingIndicator}
@@ -661,6 +664,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 12,
     paddingHorizontal: 16,
+    textAlign: "center",
   },
   bottomContainer: {
     backgroundColor: "transparent",

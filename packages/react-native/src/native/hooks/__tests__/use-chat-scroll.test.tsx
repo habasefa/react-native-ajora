@@ -126,6 +126,29 @@ describe("following", () => {
     ]);
   });
 
+  it("is positioned once it rests at the end", () => {
+    setup();
+    run(() => current.handleScroll(scrolled(400)));
+    frame();
+    expect(current.isPositioned).toBe(false);
+
+    // Rows were measured again, so the end moved.
+    run(() => current.handleContentSizeChange(390, 1200));
+    frame();
+    frame();
+    expect(current.isPositioned).toBe(false);
+
+    run(() => current.handleScroll(scrolled(600, 1200)));
+    for (let i = 0; i < 5; i++) frame();
+    expect(current.isPositioned).toBe(true);
+  });
+
+  it("counts as positioned after a while even if it never gets there", () => {
+    setup();
+    run(() => vi.advanceTimersByTime(500));
+    expect(current.isPositioned).toBe(true);
+  });
+
   it("does not take the list's own scrolling for a gesture", () => {
     setup();
     scrollToOffset.mockClear();

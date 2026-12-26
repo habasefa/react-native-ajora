@@ -148,8 +148,28 @@ function SupportSuggestions() {
 }
 ```
 
-The config can be static (`suggestions`) or dynamic (`instructions`). Use
-`available: "disabled"` to turn suggestions off. Scope a config with
+The config can be static (`suggestions`) or dynamic (`instructions`). `available`
+says when they are asked for, and you can change it at any time:
+
+| `available`              | New chat | After an answer |
+| ------------------------ | -------- | --------------- |
+| `"always"`               | yes      | yes             |
+| `"before-first-message"` | yes      | no              |
+| `"after-first-message"`  | no       | yes             |
+| `"disabled"`             | no       | no              |
+
+Each dynamic request is a model run, so you may want to let users turn
+suggestions after an answer off:
+
+```tsx
+useConfigureSuggestions({
+  instructions: "Suggest short next questions.",
+  available: followUpsEnabled ? "always" : "before-first-message",
+});
+```
+
+Turning them off also removes the ones on screen and stops a request that is
+still running. Scope a config with
 `consumerAgentId` when multiple agents are on the same screen. A dynamic config
 asks for short button labels as titles; set `titleDescription` to ask for
 something else.

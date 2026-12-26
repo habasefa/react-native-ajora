@@ -22,6 +22,8 @@ export class SuggestionEngine {
   private _suggestionsConfig: Record<string, SuggestionsConfig> = {};
   private _suggestions: Record<string, Record<string, Suggestion[]>> = {};
   private _runningSuggestions: Record<string, AbstractAgent[]> = {};
+  /** The config that each group of suggestions came from. */
+  private _configOfSuggestions = new Map<string, string>();
 
   constructor(private core: AjoraCoreFriendsAccess) {}
 
@@ -46,11 +48,44 @@ export class SuggestionEngine {
   }
 
   /**
-   * Remove a suggestion configuration by ID
+   * Remove a suggestion configuration by ID, with the suggestions that came
+   * from it. A request that is still running for it is stopped.
    */
   removeSuggestionsConfig(id: string): void {
     delete this._suggestionsConfig[id];
     void this.notifySuggestionsConfigChanged();
+    for (const agentId of Object.keys(this._suggestions)) {
+      this.clearSuggestionsOfConfig(id, agentId);
+    }
+  }
+
+  private clearSuggestionsOfConfig(configId: string, agentId: string): void {
+    const groups = this._suggestions[agentId] ?? {};
+    const removed = Object.keys(groups).filter(
+      (id) => this._configOfSuggestions.get(id) === configId,
+    );
+    if (removed.length === 0) return;
+
+    this._suggestions[agentId] = Object.fromEntries(
+      Object.entries(groups).filter(([id]) => !removed.includes(id)),
+    );
+    for (const id of removed) this._configOfSuggestions.delete(id);
+
+    const running = this._runningSuggestions[agentId] ?? [];
+    const stopped = running.filter((agent) => removed.includes(agent.threadId));
+    const remaining = running.filter((agent) => !stopped.includes(agent));
+    // Before aborting, so that a stopped request is not reported as a failure.
+    if (remaining.length > 0) this._runningSuggestions[agentId] = remaining;
+    else delete this._runningSuggestions[agentId];
+    for (const agent of stopped) agent.abortRun();
+
+    void this.notifySuggestionsChanged(
+      agentId,
+      Object.values(this._suggestions[agentId]).flat(),
+    );
+    if (stopped.length > 0 && remaining.length === 0) {
+      void this.notifySuggestionsFinishedLoading(agentId);
+    }
   }
 
   /**
@@ -71,7 +106,7 @@ export class SuggestionEngine {
     const messageCount = agent.messages?.length ?? 0;
     let hasAnySuggestions = false;
 
-    for (const config of Object.values(this._suggestionsConfig)) {
+    for (const [configId, config] of Object.entries(this._suggestionsConfig)) {
       // Check if config applies to this agent
       if (
         config.consumerAgentId !== undefined &&
@@ -87,6 +122,7 @@ export class SuggestionEngine {
       }
 
       const suggestionId = randomUUID();
+      this._configOfSuggestions.set(suggestionId, configId);
 
       if (isDynamicSuggestionsConfig(config)) {
         if (!hasAnySuggestions) {
@@ -120,6 +156,9 @@ export class SuggestionEngine {
         agent.abortRun();
       }
       delete this._runningSuggestions[agentId];
+    }
+    for (const id of Object.keys(this._suggestions[agentId] ?? {})) {
+      this._configOfSuggestions.delete(id);
     }
     this._suggestions[agentId] = {};
 

@@ -41,7 +41,9 @@ import { ReconnectingNotice } from "./ReconnectingNotice";
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
 import AjoraChatEmptyState from "./AjoraChatEmptyState";
 import AjoraChatLoadingState from "./AjoraChatLoadingState";
-import AjoraChatErrorMessage from "./AjoraChatErrorMessage";
+import AjoraChatErrorMessage, {
+  type AjoraChatRunOutcome,
+} from "./AjoraChatErrorMessage";
 import {
   ComposerFooterContext,
   InModalContext,
@@ -154,6 +156,12 @@ const CHAT_PADDING_BOTTOM = 12;
 const COMPOSER_MARGIN_BOTTOM = 8;
 /** Between the composer and an open keyboard. */
 const KEYBOARD_GAP = 8;
+
+function hasAnswerStarted(lastMessage: Message | undefined): boolean {
+  if (lastMessage?.role === "tool") return true;
+  if (lastMessage?.role !== "assistant") return false;
+  return !!lastMessage.content?.trim() || !!lastMessage.toolCalls?.length;
+}
 
 // ============================================================================
 // Inner Component (with keyboard animation)
@@ -419,12 +427,20 @@ function AjoraChatViewInner({
   // Run-error message (the "agent failed mid-stream" case) — also footer
   // content, after the thinking indicator's slot. `historyError` is a
   // separate concept rendered as a header banner.
+  const outcome: AjoraChatRunOutcome = isDraftRestored
+    ? "not-sent"
+    : isAnswerRestored
+      ? "answer-kept"
+      : hasAnswerStarted(lastMessage)
+        ? "partial-answer"
+        : "no-answer";
   const BoundRunErrorMessage = error
     ? renderSlot(
         messageViewProps.errorMessage ?? errorMessage,
         AjoraChatErrorMessage,
         {
           error,
+          outcome,
           prefix: isDraftRestored ? labels.errorNotSent : undefined,
           onRetry: onRetryError,
         },

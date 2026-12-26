@@ -21,6 +21,19 @@ import {
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { AjoraError, type AjoraErrorKind } from "../../../shared";
 
+/**
+ * What a failed request left in the chat:
+ * - `not-sent`: the message went back to the composer
+ * - `no-answer`: the message stays, without an answer
+ * - `partial-answer`: the answer broke off
+ * - `answer-kept`: regenerating never started, so the earlier answer is back
+ */
+export type AjoraChatRunOutcome =
+  | "not-sent"
+  | "no-answer"
+  | "partial-answer"
+  | "answer-kept";
+
 export interface AjoraChatErrorMessageProps {
   /** What failed. A plain string is shown as it is. */
   error: Error | string;
@@ -35,6 +48,11 @@ export interface AjoraChatErrorMessageProps {
   variant?: "inline" | "banner" | "page";
   /** Heading of the `page` variant. */
   title?: string;
+  /**
+   * What the failed request left in the chat, for a component with its own
+   * words. Only with the `inline` variant.
+   */
+  outcome?: AjoraChatRunOutcome;
   /** Put before the text, e.g. "Your message wasn't sent." */
   prefix?: string;
   /** Replaces the icon, e.g. with your logo. Decorative: it is not read aloud. */

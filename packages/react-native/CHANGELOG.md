@@ -26,6 +26,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 - `safeAreaEdges={["top", "bottom"]}` lets a chat that fills the screen continue
   behind the system bars. Use it instead of a `SafeAreaView`.
+- A custom `errorMessage` receives `outcome`: whether the message was not sent,
+  has no answer, has a part of one, or kept its earlier answer.
 - `disclaimerPlacement="above"` keeps the disclaimer just above the composer.
 - An answer goes on by itself after the connection breaks, from the character
   where it stopped, and nothing is asked twice. If it was finished meanwhile, it

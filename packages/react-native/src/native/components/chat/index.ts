@@ -153,6 +153,7 @@ export {
 export {
   default as AjoraChatErrorMessage,
   type AjoraChatErrorMessageProps,
+  type AjoraChatRunOutcome,
 } from "./AjoraChatErrorMessage";
 
 export type {

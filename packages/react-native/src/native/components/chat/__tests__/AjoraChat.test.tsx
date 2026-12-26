@@ -326,6 +326,47 @@ describe("message view slots", () => {
     expect(agent.inputs.map(({ messages }) => messages.length)).toEqual([1, 1]);
   });
 
+  it("tells an own error message what the failed request left", async () => {
+    const errorMessage = (({ outcome }: any) => <i>{outcome}</i>) as any;
+    const start = { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" };
+    const text = {
+      type: EventType.TEXT_MESSAGE_CHUNK,
+      messageId: "a2",
+      role: "assistant",
+      delta: "Half",
+    };
+    const failAfter = (...events: object[]) => {
+      const run = new Subject<BaseEvent>();
+      agent.script = () => run;
+      return async () => {
+        for (const event of events) await act(async () => run.next(event as any));
+        await act(async () => run.error(new Error("failed")));
+      };
+    };
+    await renderChat(<App errorMessage={errorMessage} />);
+
+    agent.script = failBeforeStart;
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Regenerate"));
+    });
+    expect(screen.getByText("answer-kept")).toBeTruthy();
+
+    type("go");
+    await pressSend();
+    await screen.findByText("not-sent");
+
+    let fail = failAfter(start);
+    await pressSend();
+    await fail();
+    expect(screen.getByText("no-answer")).toBeTruthy();
+
+    fail = failAfter(start, text);
+    type("again");
+    await pressSend();
+    await fail();
+    expect(screen.getByText("partial-answer")).toBeTruthy();
+  });
+
   it("shows the indicator only while no text arrives", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;

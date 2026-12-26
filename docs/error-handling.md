@@ -91,7 +91,9 @@ Use `describeError` when the text or the button depends on the error:
 
 Return `undefined`, or leave fields out, to keep the default. To replace the
 whole component, use the `errorMessage` slot. It receives `error`, `onRetry`,
-`variant`, `title`, and `prefix`. To change only a part, render
+`variant`, `title`, `prefix`, and `outcome`. The outcome says what the failed
+request left in the chat: `not-sent`, `no-answer`, `partial-answer`, or
+`answer-kept` after regenerating never started. To change only a part, render
 `AjoraChatErrorMessage` in the slot and pass it your own props, such as `icon`:
 
 ```tsx

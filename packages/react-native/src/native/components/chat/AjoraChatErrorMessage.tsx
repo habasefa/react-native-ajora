@@ -37,6 +37,8 @@ export interface AjoraChatErrorMessageProps {
   title?: string;
   /** Put before the text, e.g. "Your message wasn't sent." */
   prefix?: string;
+  /** Replaces the icon, e.g. with your logo. Decorative: it is not read aloud. */
+  icon?: React.ReactNode;
 }
 
 const ICON_BY_KIND: Partial<Record<AjoraErrorKind, string>> = {
@@ -55,6 +57,7 @@ export default function AjoraChatErrorMessage({
   variant = "inline",
   title,
   prefix,
+  icon,
 }: AjoraChatErrorMessageProps) {
   const { colors, typography } = useAjoraTheme();
   const config = useAjoraChatConfiguration();
@@ -128,11 +131,13 @@ export default function AjoraChatErrorMessage({
         accessibilityLiveRegion="polite"
         accessibilityLabel={announcement}
       >
-        <AjoraIcon
-          name={ICON_BY_KIND[error.kind] ?? "alert-circle-outline"}
-          size={isPage ? 28 : 18}
-          color={accent}
-        />
+        {icon ?? (
+          <AjoraIcon
+            name={ICON_BY_KIND[error.kind] ?? "alert-circle-outline"}
+            size={isPage ? 28 : 18}
+            color={accent}
+          />
+        )}
         {heading ? (
           <Text
             style={[
@@ -187,9 +192,6 @@ export default function AjoraChatErrorMessage({
           </Text>
         </Pressable>
       ) : null}
-      {process.env.NODE_ENV !== "production" ? (
-        <DevelopmentDetails error={error} />
-      ) : null}
     </View>
   );
 }
@@ -209,41 +211,6 @@ function useRemainingWait(error: AjoraError): number {
     return () => clearInterval(timer);
   }, [isWaiting]);
   return remaining;
-}
-
-/** The developer's message, which users of a production build never see. */
-function DevelopmentDetails({ error }: { error: AjoraError }) {
-  const { colors } = useAjoraTheme();
-  const labels = useAjoraChatConfiguration()?.labels ?? AjoraChatDefaultLabels;
-  const [isOpen, setIsOpen] = useState(false);
-  const facts = [
-    error.kind,
-    error.status && `HTTP ${error.status}`,
-    error.code,
-    error.requestId,
-  ].filter(Boolean);
-  return (
-    <View style={styles.details}>
-      <Pressable
-        onPress={() => setIsOpen((open) => !open)}
-        hitSlop={14}
-        accessibilityRole="button"
-        accessibilityState={{ expanded: isOpen }}
-      >
-        <Text style={[styles.detailsText, { color: colors.textSecondary }]}>
-          {labels.errorDetails} {isOpen ? "⌃" : "⌄"}
-        </Text>
-      </Pressable>
-      {isOpen ? (
-        <Text
-          selectable
-          style={[styles.detailsText, { color: colors.textSecondary }]}
-        >
-          {`${facts.join(" · ")}\n${error.message}`}
-        </Text>
-      ) : null}
-    </View>
-  );
 }
 
 const styles = StyleSheet.create({
@@ -307,14 +274,5 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 14,
     fontWeight: "500",
-  },
-  details: {
-    marginTop: 10,
-    marginLeft: 28,
-    gap: 6,
-  },
-  detailsText: {
-    fontSize: 12,
-    lineHeight: 17,
   },
 });

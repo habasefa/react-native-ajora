@@ -11,6 +11,7 @@ import React, {
 import {
   AccessibilityInfo,
   Keyboard,
+  Linking,
   NativeSyntheticEvent,
   Pressable,
   StyleSheet,
@@ -413,7 +414,10 @@ const AjoraChatInputComponent = forwardRef<
     modelsSheetRef.current?.present();
   }, []);
 
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{
+    text: string;
+    opensSettings?: boolean;
+  } | null>(null);
   const dismissNotice = useCallback(() => setNotice(null), []);
 
   const handleAttachmentSelect = useCallback(
@@ -427,9 +431,17 @@ const AjoraChatInputComponent = forwardRef<
         const result = await handleAttachmentSelection(type as any);
 
         if (!result.success) {
-          if (!result.isDismissed) {
+          if (result.deniedPermission) {
+            setNotice({
+              text:
+                result.deniedPermission === "camera"
+                  ? labels.attachmentCameraDenied
+                  : labels.attachmentPhotosDenied,
+              opensSettings: true,
+            });
+          } else if (!result.isDismissed) {
             console.warn("Attachment selection failed:", result.error);
-            setNotice(labels.attachmentSelectionError);
+            setNotice({ text: labels.attachmentSelectionError });
           }
           return;
         }
@@ -442,11 +454,11 @@ const AjoraChatInputComponent = forwardRef<
         const { rejected } = uploader.add(files);
         if (rejected.length > 0) {
           if (onAttachmentRejected) onAttachmentRejected(rejected);
-          else setNotice(describeRejections(rejected, labels));
+          else setNotice({ text: describeRejections(rejected, labels) });
         }
       } catch (error) {
         console.warn("Attachment selection failed:", error);
-        setNotice(labels.attachmentSelectionError);
+        setNotice({ text: labels.attachmentSelectionError });
       }
     },
     [onAttachmentSelect, onAttachmentRejected, uploader, labels],
@@ -700,7 +712,15 @@ const AjoraChatInputComponent = forwardRef<
       >
         {notice ? (
           <ComposerNotice
-            text={notice}
+            text={notice.text}
+            action={
+              notice.opensSettings
+                ? {
+                    label: labels.openSettings,
+                    onPress: () => void Linking.openSettings(),
+                  }
+                : undefined
+            }
             onDismiss={dismissNotice}
             dismissLabel={labels.errorDismiss}
           />

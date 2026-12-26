@@ -52,10 +52,14 @@ vi.mock("../../../../markdown/RichText", () => ({
   ),
 }));
 
-const pick = vi.hoisted(() => ({ files: [] as any[] }));
+const pick = vi.hoisted(() => ({
+  files: [] as any[],
+  deniedPermission: undefined as "camera" | "photos" | undefined,
+}));
 vi.mock("../../../lib/fileSystem", () => ({
   handleAttachmentSelection: async () => ({
-    success: true,
+    success: !pick.deniedPermission,
+    deniedPermission: pick.deniedPermission,
     attachments: pick.files,
   }),
 }));
@@ -63,7 +67,8 @@ vi.mock("../../../lib/fileSystem", () => ({
 import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { AjoraChat, type AjoraChatProps } from "../AjoraChat";
 import { AjoraChatInput } from "../AjoraChatInput";
-import { Keyboard } from "react-native";
+import { Keyboard, Linking } from "react-native";
+import AjoraChatErrorMessage from "../AjoraChatErrorMessage";
 import AjoraChatView from "../AjoraChatView";
 import { WildcardToolCallRender } from "../WildcardToolCallRender";
 import { AjoraPopup } from "../AjoraPopup";
@@ -328,6 +333,34 @@ describe("failed sends", () => {
 
     await pressSend();
     expect(agent.inputs[1].messages).toHaveLength(1);
+  });
+
+  it.each([
+    ["camera", "Allow camera access in Settings to take a photo."],
+    ["photos", "Allow photo access in Settings to choose a photo."],
+  ] as const)("offers the settings when %s access is denied", async (permission, text) => {
+    const openSettings = vi.spyOn(Linking, "openSettings");
+    pick.deniedPermission = permission;
+    try {
+      await renderChat(<App provider={{ uploadAttachment: vi.fn() }} />);
+      fireEvent.click(screen.getByLabelText("Add attachment"));
+      await act(async () => {
+        fireEvent.click(screen.getByLabelText("Files"));
+      });
+
+      expect(screen.getByText(text)).toBeTruthy();
+      fireEvent.click(screen.getByLabelText("Open Settings"));
+      expect(openSettings).toHaveBeenCalledTimes(1);
+    } finally {
+      pick.deniedPermission = undefined;
+      openSettings.mockRestore();
+    }
+  });
+
+  it("shows an app's own icon in the error message", () => {
+    render(<AjoraChatErrorMessage error="Offline" icon={<b>logo</b>} />);
+    expect(screen.getByText("logo")).toBeTruthy();
+    expect(screen.getByText("Offline")).toBeTruthy();
   });
 
   it("returns uploaded attachments to the composer", async () => {

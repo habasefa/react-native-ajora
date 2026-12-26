@@ -272,6 +272,12 @@ function AjoraChatViewInner({
     [chatOffset],
   );
 
+  // Half way: the middle of what the keyboard leaves free.
+  const errorPageAnimatedStyle = useAnimatedStyle(
+    () => ({ transform: [{ translateY: -chatOffset.value / 2 }] }),
+    [chatOffset],
+  );
+
   // Determine if chat is empty (no messages)
   const isEmpty = messages.length === 0;
 
@@ -582,7 +588,11 @@ function AjoraChatViewInner({
         {shouldShowLoading ? (
           <View style={styles.loadingContainer}>{BoundLoadingState}</View>
         ) : hasHistoryError && isEmpty ? (
-          <View style={styles.loadingContainer}>{historyErrorNode}</View>
+          <Animated.View
+            style={[styles.loadingContainer, errorPageAnimatedStyle]}
+          >
+            {historyErrorNode}
+          </Animated.View>
         ) : shouldShowEmpty ? (
           // Wrapper must not use alignItems: "center" — would collapse
           // children that rely on width: "100%" to their intrinsic width.

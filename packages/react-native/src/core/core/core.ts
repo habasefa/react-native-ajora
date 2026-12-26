@@ -196,6 +196,11 @@ export class AjoraCore {
   }): Promise<void> {
     const ajoraError = AjoraError.from(error);
     if (ajoraError.kind === "aborted") return;
+    if (process.env.NODE_ENV === "development") {
+      const { kind, status, requestId, message } = ajoraError;
+      const facts = [code, kind, status && `HTTP ${status}`, requestId];
+      console.info(`[ajora] ${facts.filter(Boolean).join(" · ")}: ${message}`);
+    }
     await this.notifySubscribers(
       (subscriber) =>
         subscriber.onError?.({

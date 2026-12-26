@@ -5,7 +5,6 @@ import * as DocumentPicker from "expo-document-picker";
 // import points to the new File/Directory class API; the legacy surface lives
 // at "expo-file-system/legacy".
 import * as FileSystem from "expo-file-system/legacy";
-import { Alert, Linking } from "react-native";
 
 // ============================================================================
 // Types & Interfaces
@@ -122,11 +121,10 @@ export interface FileOperationResult {
   success: boolean;
   /** Error message if operation failed */
   error?: string;
-  /**
-   * The user changed their mind, or was already told why it did not work. Not
-   * worth an error message.
-   */
+  /** The user changed their mind. Not worth an error message. */
   isDismissed?: boolean;
+  /** The user has to allow this in the system settings first. */
+  deniedPermission?: "camera" | "photos";
   /** File attachment if successful */
   attachment?: FileAttachment;
   /** Multiple file attachments if multiple selection */
@@ -143,21 +141,7 @@ export interface FileOperationResult {
 export async function requestCameraPermission(): Promise<boolean> {
   try {
     const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert(
-        "Camera Permission Required",
-        "Please enable camera access in your device settings to take photos or videos.",
-        [
-          {
-            text: "Open Settings",
-            onPress: () => Linking.openSettings(),
-          },
-          { text: "Cancel", style: "cancel" },
-        ],
-      );
-      return false;
-    }
-    return true;
+    return status === "granted";
   } catch (error) {
     console.warn("Error requesting camera permission:", error);
     return false;
@@ -170,21 +154,7 @@ export async function requestCameraPermission(): Promise<boolean> {
 export async function requestMediaLibraryPermission(): Promise<boolean> {
   try {
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== "granted") {
-      Alert.alert(
-        "Media Library Permission Required",
-        "Please enable media library access in your device settings to select photos or videos.",
-        [
-          {
-            text: "Open Settings",
-            onPress: () => Linking.openSettings(),
-          },
-          { text: "Cancel", style: "cancel" },
-        ],
-      );
-      return false;
-    }
-    return true;
+    return status === "granted";
   } catch (error) {
     console.warn("Error requesting media library permission:", error);
     return false;
@@ -236,7 +206,7 @@ export async function takePhoto(
       return {
         success: false,
         error: "Camera permission denied",
-        isDismissed: true,
+        deniedPermission: "camera",
       };
     }
 
@@ -303,7 +273,7 @@ export async function pickImages(
       return {
         success: false,
         error: "Media library permission denied",
-        isDismissed: true,
+        deniedPermission: "photos",
       };
     }
 

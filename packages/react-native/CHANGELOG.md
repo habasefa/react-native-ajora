@@ -6,10 +6,26 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+### Added
+
+- `AjoraChatErrorMessage` accepts an `icon`, for example your logo.
+
+### Changed
+
+- A denied camera or photo permission shows next to the text box, with a button
+  to the settings, instead of in a system alert that was always in English.
+  `requestCameraPermission` and `requestMediaLibraryPermission` no longer show
+  anything themselves; `takePhoto` and `pickImages` return `deniedPermission`.
+- Development builds log each error to the console, with its kind, status and
+  request ID. This replaces "Details" in the error message and the label
+  `errorDetails`.
+
 ### Fixed
 
 - Text that an agent writes before a tool call no longer disappears when it
   calls another tool after the result.
+- The composer no longer stays half transparent after it loses and regains focus.
+- The full-screen error stays in view while the keyboard is open.
 
 ## [0.2.0] - 2026-12-25
 

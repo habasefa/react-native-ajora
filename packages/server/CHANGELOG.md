@@ -9,6 +9,8 @@ All notable changes to `@ajora/server` will be documented here. The format follo
 
 - Proxies are told not to compress answers. Compression could hold back the end
   of a large event, such as a tool result, until the next event came.
+- A client that leaves before its answer starts no longer causes the error
+  `ERR_STREAM_UNABLE_TO_PIPE`.
 
 ## [0.1.1] - 2026-12-25
 

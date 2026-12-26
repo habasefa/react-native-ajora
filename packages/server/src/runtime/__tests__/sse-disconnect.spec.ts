@@ -1,7 +1,7 @@
-import express from "express";
+import express, { type Response as ExpressResponse } from "express";
 import type { Server } from "node:http";
-import { get } from "node:http";
-import type { AddressInfo } from "node:net";
+import { get, IncomingMessage, ServerResponse } from "node:http";
+import { type AddressInfo, Socket } from "node:net";
 import { Observable } from "rxjs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -68,6 +68,17 @@ describe("SSE response disconnects", () => {
     });
     expect(await result).toBeUndefined();
     expect(cancelled).toHaveBeenCalledOnce();
+  });
+
+  it("cancels the body when the client left before the answer started", async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ cancel });
+    const res = new ServerResponse(new IncomingMessage(new Socket()));
+    res.destroy();
+
+    await sendFetchResponse(res as ExpressResponse, new Response(body));
+
+    expect(cancel).toHaveBeenCalledOnce();
   });
 
   it.each([undefined, "ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET", "EPIPE"])(

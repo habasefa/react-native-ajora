@@ -99,6 +99,12 @@ export async function sendFetchResponse(
   res: ExpressResponse,
   response: Response,
 ): Promise<void> {
+  if (res.destroyed) {
+    // The client left before the answer started; a pipeline would throw.
+    await response.body?.cancel();
+    return;
+  }
+
   res.status(response.status);
 
   response.headers.forEach((value, key) => {

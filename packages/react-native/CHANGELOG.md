@@ -6,6 +6,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Upgrading
 
 - The library is built on AG-UI 1.x. An app that has `@ag-ui/client` or

@@ -5,6 +5,8 @@ All notable changes to `@ajora/server` will be documented here. The format follo
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 
 - The history for AG-UI 1.x clients says when reasoning began and ended, in the

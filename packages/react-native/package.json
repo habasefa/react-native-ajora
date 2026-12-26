@@ -1,6 +1,6 @@
 {
   "name": "@ajora/react-native",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Customizable AI agent chat UI for React Native and Expo, built on AG-UI and CopilotKit-compatible runtimes.",
   "keywords": [
     "android",

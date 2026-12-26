@@ -5,6 +5,11 @@ All notable changes to `@ajora/postgres` will be documented here. The format fol
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
+The first stable release, for `@ajora/server` 1.x. Nothing else breaks when you
+update from 0.1.2.
+
 ### Fixed
 
 - An answer that was regenerated is replaced in the stored chat. Before, opening

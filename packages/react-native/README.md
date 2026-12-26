@@ -18,9 +18,8 @@
 
 </div>
 
-> **Experimental:** Ajora is pre-1.0 and under active development. Pin a
-> version and review release notes before upgrading. Public APIs may change
-> between minor releases.
+> Ajora follows [semantic versioning](https://semver.org): a change that can break
+> your app only comes in a major version.
 
 Ajora gives mobile teams a customizable chat interface, streaming agent state,
 frontend tools, human-in-the-loop interactions, and mobile-focused behavior

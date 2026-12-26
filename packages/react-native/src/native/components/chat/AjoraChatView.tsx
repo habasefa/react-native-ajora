@@ -30,9 +30,9 @@ import {
   AjoraChatScrollToBottomButton,
   AjoraChatScrollView,
 } from "./AjoraChatScrollView";
+import { dedupeMessagesById } from "../../lib/dedupe-messages";
 import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
-  dedupeMessagesById,
   useRenderMessage,
 } from "./AjoraChatMessageView";
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";

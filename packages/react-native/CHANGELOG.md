@@ -6,6 +6,11 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+### Fixed
+
+- Text that an agent writes before a tool call no longer disappears when it
+  calls another tool after the result.
+
 ## [0.2.0] - 2026-12-25
 
 ### Moved

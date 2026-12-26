@@ -1,6 +1,7 @@
 import * as React from "react";
 import { View, Text, StyleSheet, StyleProp, ViewStyle } from "react-native";
 import { AjoraCoreErrorCode } from "../../../core";
+import { dedupeMessagesById } from "../../lib/dedupe-messages";
 import { renderSlot, shallowEqual, WithSlots } from "../../lib/slots";
 import AjoraChatAssistantMessage from "./AjoraChatAssistantMessage";
 import AjoraChatUserMessage from "./AjoraChatUserMessage";
@@ -422,37 +423,6 @@ export function useRenderMessage({
       renderActivityMessage,
     ],
   );
-}
-
-/**
- * Tool calls of one message arrive as two messages with the same id when a
- * result comes between them.
- */
-function keepToolCalls(earlier: Message, latest: Message): Message {
-  if (earlier.role !== "assistant" || latest.role !== "assistant") {
-    return latest;
-  }
-  const latestCalls = latest.toolCalls ?? [];
-  const missing = (earlier.toolCalls ?? []).filter(
-    ({ id }) => !latestCalls.some((call) => call.id === id),
-  );
-  if (missing.length === 0) return latest;
-  return { ...latest, toolCalls: [...missing, ...latestCalls] };
-}
-
-/**
- * Deduplicate messages by id, keeping the most recent occurrence. FlashList
- * requires unique keys, and streaming sometimes emits the same message id
- * multiple times before settling. Exposed so the FlashList callsite can
- * dedupe before passing `data` instead of relying on this component.
- */
-export function dedupeMessagesById(messages: Message[]): Message[] {
-  const seen = new Map<string, Message>();
-  for (const message of messages) {
-    const earlier = seen.get(message.id);
-    seen.set(message.id, earlier ? keepToolCalls(earlier, message) : message);
-  }
-  return Array.from(seen.values());
 }
 
 export function AjoraChatMessageView({

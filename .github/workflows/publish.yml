@@ -1,0 +1,41 @@
+# Publishes every package whose version is not on npm yet. npm trusts this
+# workflow ("Trusted Publisher" in the settings of each package), so there is
+# no token to keep. Start it by hand, after a release was merged.
+name: Publish
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: publish
+
+jobs:
+  publish:
+    name: Publish to npm
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install --global npm@11
+      - run: npm ci
+      - run: npm run typecheck && npm run lint && npm test
+      - run: npm run build && npm run check:packages
+      - name: Publish
+        run: |
+          # The app and Postgres packages need the server, so it goes first.
+          for package in server postgres react-native; do
+            version=$(node -p "require('./packages/$package/package.json').version")
+            if npm view "@ajora/$package@$version" version > /dev/null 2>&1; then
+              echo "@ajora/$package@$version is already published"
+            else
+              npm publish -w "@ajora/$package" --access public --tag latest
+            fi
+          done

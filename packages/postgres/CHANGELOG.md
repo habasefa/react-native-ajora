@@ -5,6 +5,8 @@ All notable changes to `@ajora/postgres` will be documented here. The format fol
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-26
+
 ### Added
 
 - `fallbackMessage` receives the run and may return nothing, so that only apps

@@ -6,6 +6,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-26
+
 ### Added
 
 - `AjoraChatErrorMessage` accepts an `icon`, for example your logo.

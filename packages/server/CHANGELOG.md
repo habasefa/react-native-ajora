@@ -5,6 +5,8 @@ All notable changes to `@ajora/server` will be documented here. The format follo
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-26
+
 ### Fixed
 
 - Proxies are told not to compress answers. Compression could hold back the end

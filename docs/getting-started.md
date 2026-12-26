@@ -53,6 +53,8 @@ rich-content integrations. Without `react-native-enriched-markdown`, messages
 show as plain text; links are not tappable.
 Expo Haptics is also optional; Ajora enables haptics only when explicitly
 requested through provider preferences.
+To keep [drafts](core-concepts.md) when the app is closed, install a storage such
+as `@react-native-async-storage/async-storage` and pass it to the provider.
 
 If your application imports Zod to define frontend tool schemas, install it as
 a direct application dependency:

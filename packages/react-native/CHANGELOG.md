@@ -30,6 +30,13 @@ project follows semantic versioning where practical during the pre-1.0 period.
   comes from the history. Until then the chat shows "Reconnecting…"; the label is
   `chatLoadingReconnecting`. An own interface can use `useIsReconnecting`. Needs
   `@ajora/server`, or a server with the same `connect` route.
+- `AjoraProvider` accepts `storage`, for example AsyncStorage. Drafts, with their
+  attachments, then survive closing the app. A message that had not reached the
+  server returns to the composer. See "Keep drafts when the app is closed" in
+  `docs/core-concepts.md`.
+- A `useHumanInTheLoop` request that was open when the app was closed can still
+  be answered. Before, its card stayed without buttons. A frontend tool that only
+  waits for the user can do the same with `waitsForUser`.
 - `useAgentMessages` returns the messages for an own chat screen: text appears at
   an even pace, and messages stay the same objects until they change.
 - A connection that died without an error, for example after a change of
@@ -41,6 +48,11 @@ project follows semantic versioning where practical during the pre-1.0 period.
   back. Before, only the chat stopped, and the agent went on.
 - What an agent waits for, such as an approval, is in `agent.pendingInterrupts`
   again after a restart.
+- Attachments stay in the thread where they were added. Before, they followed the
+  user into the next thread.
+- Opening a thread no longer runs a frontend tool that was still open when the
+  app was closed. It could do its work twice.
+- An error without a waiting time no longer shows "Try again in 1s" at times.
 - Opening the keyboard no longer moves a short answer or a short conversation
   off the screen: the keyboard covers the empty space below it first.
 - What the agent thought stays with its answer. Before, it was gone when the

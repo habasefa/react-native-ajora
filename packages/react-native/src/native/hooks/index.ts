@@ -23,4 +23,5 @@ export type {
   UseAttachmentUploaderOptions,
   UseAttachmentUploaderResult,
   AttachmentAddResult,
+  AttachmentDraft,
 } from "./use-attachment-uploader";

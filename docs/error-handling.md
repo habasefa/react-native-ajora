@@ -26,6 +26,9 @@ shows no message for, such as failed suggestions:
 `error.kind` says what went wrong. To react only to failed messages, use
 `onSendError` on the chat.
 
+`storage_failed` means that drafts could not be read or written. The chat goes on
+without them.
+
 A run that the user stops is not a failure and is not reported.
 
 ## `AjoraError`

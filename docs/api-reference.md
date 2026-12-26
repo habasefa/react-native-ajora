@@ -33,6 +33,8 @@ Root provider for runtime connection and shared agent state.
 | `maxFollowUpRuns`         | `number`                              | `25`             | Automatic runs in a row with frontend tool results        |
 | `preferences`             | `Partial<AjoraRuntimePreferences>`    | package defaults | Client preferences such as haptics                        |
 | `iconFamilies`            | `AjoraIconFamilies`                   | Ionicons         | Icon components that suggestions use by name              |
+| `storage`                 | `AjoraStorage`                        | —                | Keeps [drafts](core-concepts.md) when the app is closed   |
+| `storageKey`              | `string`                              | `"ajora"`        | Key in `storage`; include the user's ID                   |
 | `onError`                 | `(event: AjoraErrorEvent) => void`    | —                | Called once for each [failure](error-handling.md)         |
 
 Attachment defaults allow 10 files, 25 MiB per file, and JPEG, PNG, WebP,
@@ -186,6 +188,7 @@ Common props:
 | `MentionSuggestionsComponent` | component                                 | Replaces the mention list                               |
 | `showAddButton`               | `boolean`                                 | Show add affordance                                     |
 | `onAddPress`                  | `() => void`                              | Add button callback                                     |
+| `attachmentDraft`             | `AttachmentDraft`                         | Keeps the attachments outside of the composer           |
 | `attachmentOptions`           | `AttachmentOption[]`                      | Choices in the attachment sheet                         |
 | `attachmentPicker`            | component                                 | Replaces the attachment sheet                           |
 | `showSettingsButton`          | `boolean`                                 | Show settings affordance                                |
@@ -261,6 +264,8 @@ useFrontendTool<T extends Record<string, unknown>>(
   parameters?: z.ZodType<T>;
   handler?: (args: T, toolCall: ToolCall) => Promise<unknown>;
   followUp?: boolean;
+  /** Only waits for the user, so it may start again after a restart. */
+  waitsForUser?: boolean;
   agentId?: string;
   render?: ReactToolCallRenderer<T>["render"];
 }
@@ -277,7 +282,8 @@ useHumanInTheLoop<T extends Record<string, unknown>>(
 
 Same registration fields as a frontend tool, except `handler` is managed by
 Ajora and `render` is required. The interactive renderer receives `respond`
-while the tool is executing, and the `toolCallId` it belongs to.
+while the tool is executing, and the `toolCallId` it belongs to. A call that was
+open when the app was closed is asked again.
 
 ### `useSuggestions`
 
@@ -385,6 +391,12 @@ useLiveThinking(options?: {
 useAttachmentUploader({
   uploadAttachment?: UploadAttachmentFn;
   limits?: AttachmentLimits;
+  /** Keep the attachments elsewhere. Another `key` is another list. */
+  draft?: {
+    key: string;
+    attachments: FileAttachment[];
+    onChange: (attachments: FileAttachment[]) => void;
+  };
 }): {
   attachments: FileAttachment[];
   add: (files: FileAttachment[]) => {

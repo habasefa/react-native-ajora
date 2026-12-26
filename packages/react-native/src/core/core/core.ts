@@ -19,6 +19,7 @@ import {
   AjoraCoreRunAgentParams,
   AjoraCoreConnectAgentParams,
   AjoraCoreLoadHistoryParams,
+  AjoraCoreHasMessageParams,
   AjoraCoreGetToolParams,
 } from "./run-handler";
 import {
@@ -438,6 +439,21 @@ export class AjoraCore {
     params: AjoraCoreRunAgentParams,
   ): Promise<import("../../ag-ui").RunAgentResult> {
     return this.runHandler.runAgent(params);
+  }
+
+  /**
+   * Ask again what the user had not answered when the app was closed. See
+   * {@link RunHandler.resumeToolCalls}.
+   */
+  resumeToolCalls(
+    params: AjoraCoreRunAgentParams,
+  ): Promise<import("../../ag-ui").RunAgentResult> | undefined {
+    return this.runHandler.resumeToolCalls(params);
+  }
+
+  /** Whether the server has a message. See {@link RunHandler.hasMessage}. */
+  hasMessage(params: AjoraCoreHasMessageParams): Promise<boolean> {
+    return this.runHandler.hasMessage(params);
   }
 
   /**

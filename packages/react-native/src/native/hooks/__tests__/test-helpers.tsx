@@ -8,6 +8,7 @@
 import React, { ReactNode } from "react";
 import { render, RenderOptions, RenderResult } from "@testing-library/react";
 import { AjoraCoreReact } from "../../lib/react-core";
+import { DraftStore } from "../../lib/draft-store";
 import { AjoraContextValue } from "../../providers/AjoraProvider";
 import { AjoraCoreRuntimeConnectionStatus } from "../../../core";
 import { AbstractAgent } from "../../../ag-ui";
@@ -24,6 +25,7 @@ const AjoraContext = React.createContext<AjoraContextValue>({
   executingToolCallIds: new Set(),
   runtimeConnectionStatus: AjoraCoreRuntimeConnectionStatus.Disconnected,
   attachmentsEnabled: false,
+  drafts: new DraftStore(),
 });
 
 /** Re-export so hooks can resolve via the same reference. */
@@ -48,6 +50,7 @@ export function renderWithAjora(
     agents__unsafe_dev_only: options.agents ?? {},
   });
 
+  const drafts = new DraftStore();
   const executingToolCallIds = options.executingToolCallIds ?? new Set<string>();
 
   function Wrapper({ children }: { children: ReactNode }) {
@@ -58,6 +61,7 @@ export function renderWithAjora(
           executingToolCallIds,
           runtimeConnectionStatus: ajora.runtimeConnectionStatus,
           attachmentsEnabled: false,
+          drafts,
         }}
       >
         {children}

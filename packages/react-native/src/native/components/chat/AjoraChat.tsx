@@ -1,5 +1,6 @@
 import { useAgent } from "../../hooks/use-agent";
 import { useAgentMessages } from "../../hooks/use-agent-messages";
+import { useDraft } from "../../hooks/use-draft";
 import { useAjoraHaptics } from "../../hooks/use-haptics";
 import { useIsReconnecting } from "../../hooks/use-is-reconnecting";
 import { useHistory } from "../../hooks/use-history";
@@ -300,6 +301,11 @@ function AjoraChatInner({
   // SSE stream open during thread attach — that would incorrectly surface a
   // stop button when simply opening a thread.
   const [isSending, setIsSending] = useState(false);
+  /** The thread whose live answer, if it had one, is complete. */
+  const [connection, setConnection] = useState<{
+    agent: AbstractAgent;
+    threadId: string;
+  }>();
 
   useEffect(() => {
     if (
@@ -340,6 +346,9 @@ function AjoraChatInner({
    * the app was closed. Most threads have none, and not every server supports
    * it, so a request that fails is only reported to the app. An answer that
    * arrived in part and then broke off is shown as such.
+   *
+   * A server may send an empty run if there is none, so that a run has started
+   * says nothing. `done` resolves when it is complete.
    */
   const connectToLiveAnswer = useCallback(() => {
     let isIgnored = false;
@@ -390,8 +399,17 @@ function AjoraChatInner({
     agent.threadId = resolvedThreadId;
     setFailure(null);
     const connection = connectToLiveAnswer();
+    let isCurrent = true;
+    void connection.done.then(({ isShown }) => {
+      // After an answer that broke off, the server may still be writing.
+      if (isCurrent && !isShown) {
+        setConnection({ agent, threadId: resolvedThreadId });
+      }
+    });
 
     return () => {
+      isCurrent = false;
+      setConnection(undefined);
       connection.ignore();
       // Detach the active run so the in-flight stream stops pushing events
       // into an agent we're about to swap out. `detachActiveRun` is the
@@ -416,43 +434,24 @@ function AjoraChatInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolvedThreadId, agent, ajora, resolvedAgentId]);
 
-  // Per-thread draft persistence. Without this, the in-progress text in the
-  // input is dropped when the user switches threads — surprising behavior
-  // for anyone mid-thought who taps over to check another conversation.
-  // Only takes effect when the consumer hasn't provided their own
-  // controlled `value`/`onChange` on `inputProps` (we don't want to fight
-  // an external store).
+  // An app that passes its own `value` keeps the text itself.
   const consumerControlsInput = providedInputProps?.value !== undefined;
-  const draftsRef = useRef<Map<string, string>>(new Map());
-  const previousDraftThreadRef = useRef<string | undefined>(resolvedThreadId);
-  const [currentDraft, setCurrentDraft] = useState<string>(
-    () => draftsRef.current.get(resolvedThreadId) ?? "",
-  );
-
-  useEffect(() => {
-    if (consumerControlsInput) return;
-    const previous = previousDraftThreadRef.current;
-    if (previous && previous !== resolvedThreadId) {
-      // Persist the outgoing thread's draft. Empty string means "no draft" —
-      // delete instead of storing so the Map doesn't grow unboundedly with
-      // empty entries.
-      const outgoing = currentDraft;
-      if (outgoing) {
-        draftsRef.current.set(previous, outgoing);
-      } else {
-        draftsRef.current.delete(previous);
-      }
-    }
-    previousDraftThreadRef.current = resolvedThreadId;
-    setCurrentDraft(draftsRef.current.get(resolvedThreadId) ?? "");
-    // currentDraft intentionally not in deps — we only want to swap drafts
-    // on threadId change, not on every keystroke.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resolvedThreadId, consumerControlsInput]);
-
-  const handleDraftChange = useCallback((value: string) => {
-    setCurrentDraft(value);
-  }, []);
+  const isUpToDate =
+    connection?.agent === agent &&
+    connection.threadId === resolvedThreadId &&
+    !isLoadingHistory &&
+    !historyError;
+  const isNew = isNewThread ?? !(threadId ?? existingConfig?.threadId);
+  const { drafts } = useAjora();
+  const { slot, draft, setText, setAttachments } = useDraft({
+    agent,
+    agentId: resolvedAgentId,
+    threadId: resolvedThreadId,
+    isNew: isNew && messages.length === 0,
+    isUpToDate,
+  });
+  const slotRef = useRef(slot);
+  slotRef.current = slot;
 
   // Runs awaited below, newest included. Stopping removes them, which marks
   // their rejection as the user's doing: fetch implementations reject an
@@ -460,8 +459,9 @@ function AjoraChatInner({
   const pendingRunsRef = useRef(new Set<object>());
   const { onSendError } = props;
 
-  const runCurrentAgent = useCallback(
+  const awaitRun = useCallback(
     async (
+      start: () => Promise<unknown>,
       onFailure?: (error: AjoraError) => ChatFailure["recovery"] | undefined,
     ) => {
       const run = {};
@@ -476,7 +476,7 @@ function AjoraChatInner({
         },
       });
       try {
-        await ajora.runAgent({ agent, modelId: resolvedModelId });
+        await start();
         if (runError) throw runError;
       } catch (cause) {
         if (!pendingRunsRef.current.has(run)) return;
@@ -493,8 +493,34 @@ function AjoraChatInner({
         setIsSending(pendingRunsRef.current.size > 0);
       }
     },
-    [agent, ajora, onSendError, resolvedModelId],
+    [agent, onSendError],
   );
+
+  const runCurrentAgent = useCallback(
+    (onFailure?: Parameters<typeof awaitRun>[1]) =>
+      awaitRun(async () => {
+        const { unsubscribe } = agent.subscribe({
+          onRunStartedEvent: () =>
+            drafts.confirm(new Set(agent.messages.map(({ id }) => id))),
+        });
+        try {
+          await ajora.runAgent({ agent, modelId: resolvedModelId });
+        } finally {
+          unsubscribe();
+        }
+      }, onFailure),
+    [agent, ajora, awaitRun, drafts, resolvedModelId],
+  );
+
+  // An approval that was open when the app was closed can be given again.
+  useEffect(() => {
+    if (!isUpToDate) return;
+    const resumed = ajora.resumeToolCalls({
+      agent,
+      modelId: resolvedModelIdRef.current,
+    });
+    if (resumed) void awaitRun(() => resumed);
+  }, [agent, ajora, awaitRun, isUpToDate]);
 
   const activeThreadIdRef = useRef(resolvedThreadId);
   activeThreadIdRef.current = resolvedThreadId;
@@ -506,14 +532,20 @@ function AjoraChatInner({
       restore?: () => boolean,
     ) => {
       clearFailure();
-      // Clear the draft for the active thread on send so the input is
-      // empty next time the user returns. AjoraChatInput already clears
-      // its internal display value via our controlled `value=""`.
-      if (!consumerControlsInput) {
-        draftsRef.current.delete(resolvedThreadId);
-        setCurrentDraft("");
-      }
-      const messageId = randomUUID();
+      const messageId = consumerControlsInput
+        ? randomUUID()
+        : drafts.send(slot, resolvedThreadId, {
+            text: value,
+            attachments: attachments ?? [],
+          });
+      const putBack = () => {
+        // A composer without it may not show the draft.
+        if (!restore) return false;
+        if (consumerControlsInput) return restore();
+        if (!drafts.isBlank(slotRef.current)) return false;
+        drafts.takeBack(slot, messageId);
+        return true;
+      };
       agent.addMessage({
         id: messageId,
         role: "user",
@@ -531,7 +563,7 @@ function AjoraChatInner({
         if (
           !hasRunStarted &&
           activeThreadIdRef.current === resolvedThreadId &&
-          restore?.()
+          putBack()
         ) {
           agent.setMessages(agent.messages.filter((m) => m.id !== messageId));
           return "draft";
@@ -539,13 +571,16 @@ function AjoraChatInner({
         return undefined;
       });
       runSubscription.unsubscribe();
+      drafts.endSending(messageId);
     },
     [
       agent,
       clearFailure,
       runCurrentAgent,
       consumerControlsInput,
+      drafts,
       resolvedThreadId,
+      slot,
     ],
   );
 
@@ -622,7 +657,9 @@ function AjoraChatInner({
         setFailure({ error: result.error, recovery });
         return;
       }
-      const last = agent.messages.filter(({ role }) => role !== "reasoning").at(-1);
+      const last = agent.messages
+        .filter(({ role }) => role !== "reasoning")
+        .at(-1);
       if (last?.role !== "user") return;
     }
 
@@ -666,10 +703,7 @@ function AjoraChatInner({
       isReconnecting,
       // Surface initial-load progress to the chat view so it can show a
       // loading indicator instead of an empty-state flash on thread switch.
-      isLoading:
-        isLoading ||
-        (isLoadingHistory &&
-          !(isNewThread ?? !(threadId ?? existingConfig?.threadId))),
+      isLoading: isLoading || (isLoadingHistory && !isNew),
       isLoadingEarlier: isLoadingMoreHistory,
       hasEarlierMessages: hasMoreHistory,
       onLoadEarlier: hasMoreHistory ? loadEarlierMessages : undefined,
@@ -724,14 +758,16 @@ function AjoraChatInner({
     onSubmitMessage: onSubmitInput,
     onStop: effectiveStopHandler,
     isRunning: isResponding,
-    // Only inject our per-thread draft control when the consumer hasn't
-    // already wired their own controlled value/onChange — otherwise we
-    // race their state.
     ...(consumerControlsInput
       ? {}
       : {
-          value: currentDraft,
-          onChange: handleDraftChange,
+          value: draft.text,
+          onChange: setText,
+          attachmentDraft: {
+            key: `${slot} ${draft.revision}`,
+            attachments: draft.attachments,
+            onChange: setAttachments,
+          },
         }),
   } as Partial<AjoraChatInputProps> & {
     onSubmitMessage: NonNullable<AjoraChatInputProps["onSubmitMessage"]>;

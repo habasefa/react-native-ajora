@@ -72,3 +72,85 @@ it("still knows what the agent waits for after a fresh start", async () => {
   await core.loadHistory({ agent, threadId: "t" });
   expect(agent.pendingInterrupts).toEqual(interrupts);
 });
+
+describe("a thread that was left with an unanswered tool call", () => {
+  const history = (...names: string[]) =>
+    Response.json({
+      messages: [
+        { id: "q", role: "user", content: "Pay" },
+        {
+          id: "m",
+          role: "assistant",
+          content: "",
+          toolCalls: names.map((name) => ({
+            id: `call-${name}`,
+            type: "function",
+            function: { name, arguments: "{}" },
+          })),
+        },
+      ],
+      hasMore: false,
+    });
+
+  it("does not run the tool again when the thread is opened", async () => {
+    const pay = vi.fn(async () => "paid");
+    core.addTool({ name: "pay", handler: pay });
+    fetchMock.mockImplementation(async (url: string) => {
+      if (url.endsWith("/history")) return history("pay");
+      // The history arrives while the chat asks for a live answer.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return answer([]);
+    });
+    await Promise.all([
+      core.connectAgent({ agent }),
+      core.loadHistory({ agent, threadId: "t" }),
+    ]);
+    expect(agent.messages).toHaveLength(2);
+    expect(pay).not.toHaveBeenCalled();
+    expect(core.resumeToolCalls({ agent })).toBeUndefined();
+  });
+
+  it("asks once more if the tool only waits for the user", async () => {
+    const approve = vi.fn(async () => "yes");
+    core.addTool({ name: "approve", handler: approve, waitsForUser: true });
+    fetchMock.mockResolvedValueOnce(history("approve"));
+    await core.loadHistory({ agent, threadId: "t" });
+    const resumed = core.resumeToolCalls({ agent, modelId: "m1" });
+    expect(core.resumeToolCalls({ agent })).toBeUndefined();
+    await resumed;
+    expect(approve).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[1]![1].body);
+    expect(body.forwardedProps.model).toBe("m1");
+    expect(body.messages.at(-1)).toMatchObject({
+      role: "tool",
+      toolCallId: "call-approve",
+      content: "yes",
+    });
+  });
+});
+
+describe("hasMessage", () => {
+  const params = () => ({ agent, threadId: "other", messageId: "q" });
+
+  it("asks the server without touching what the chat shows", async () => {
+    fetchMock.mockImplementation(async () =>
+      Response.json({
+        messages: [{ id: "q", role: "user", content: "Hi" }],
+        hasMore: false,
+      }),
+    );
+    expect(await core.hasMessage(params())).toBe(true);
+    expect(await core.hasMessage({ ...params(), messageId: "x" })).toBe(false);
+    expect(agent.messages).toEqual([]);
+  });
+
+  it("knows that a thread that does not exist has none", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 404 }));
+    expect(await core.hasMessage(params())).toBe(false);
+  });
+
+  it("does not guess when the server refuses to say", async () => {
+    fetchMock.mockResolvedValueOnce(Response.json({}, { status: 403 }));
+    await expect(core.hasMessage(params())).rejects.toThrow();
+  });
+});

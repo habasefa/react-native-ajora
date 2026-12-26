@@ -198,12 +198,14 @@ export default function AjoraChatErrorMessage({
 
 /** Milliseconds until the server accepts the next attempt. */
 function useRemainingWait(error: AjoraError): number {
-  const [now, setNow] = useState(() => Date.now());
-  const until = useMemo(
-    () => Date.now() + (error.retryAfterMs ?? 0),
+  const [now, setNow] = useState(0);
+  // `now` may be from the time of an earlier error, or not set yet.
+  const { receivedAt } = useMemo(
+    () => ({ error, receivedAt: Date.now() }),
     [error],
   );
-  const remaining = Math.max(0, until - now);
+  const elapsed = Math.max(0, now - receivedAt);
+  const remaining = Math.max(0, (error.retryAfterMs ?? 0) - elapsed);
   const isWaiting = remaining > 0;
   useEffect(() => {
     if (!isWaiting) return;

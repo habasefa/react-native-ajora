@@ -77,10 +77,6 @@ vi.mock("react-native", () => ({
   },
 }));
 
-vi.mock("../../../ag-ui", () => ({
-  AbstractAgent: class {},
-}));
-
 import { AjoraProvider, useAjora } from "../AjoraProvider";
 
 describe("AjoraProvider", () => {

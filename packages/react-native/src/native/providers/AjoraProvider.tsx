@@ -11,12 +11,14 @@ import React, {
 import { AppState } from "react-native";
 import { z } from "zod";
 import {
+  AjoraCoreErrorCode,
   AjoraCoreRuntimeConnectionStatus,
   FrontendTool,
   type AjoraErrorEvent,
 } from "../../core";
 import { AbstractAgent } from "../../ag-ui";
 import { AjoraCoreReact } from "../lib/react-core";
+import { DraftStore, type AjoraStorage } from "../lib/draft-store";
 import {
   createHumanInTheLoopRenderer,
   createHumanRequests,
@@ -78,6 +80,8 @@ export interface AjoraContextValue {
    * haven't opted in.
    */
   attachmentsEnabled: boolean;
+  /** What the user wrote and has not sent, for each thread. */
+  drafts: DraftStore;
 }
 
 const AjoraContext = createContext<AjoraContextValue | null>(null);
@@ -107,6 +111,18 @@ export interface AjoraProviderProps {
    * Fields not set fall back to `DEFAULT_ATTACHMENT_LIMITS`.
    */
   attachmentLimits?: AttachmentLimits;
+  /**
+   * Keeps drafts, and messages that did not reach the server, when the app is
+   * closed. Pass AsyncStorage or something with the same methods. Without it,
+   * they last as long as the provider.
+   */
+  storage?: AjoraStorage;
+  /**
+   * The key in `storage`. Put the user's id in it if several people can sign in
+   * on one phone, and remove the key from the storage when they sign out.
+   * @default "ajora"
+   */
+  storageKey?: string;
   /**
    * How many times in a row an agent may run again on its own with the results
    * of its frontend tools. Read once, when the provider mounts.
@@ -182,6 +198,8 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
   useSingleEndpoint = false,
   uploadAttachment,
   attachmentLimits,
+  storage,
+  storageKey,
   maxFollowUpRuns,
   preferences,
   iconFamilies = EMPTY_ICON_FAMILIES,
@@ -249,6 +267,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
         followUp: tool.followUp,
         ...(tool.agentId && { agentId: tool.agentId }),
         handler: requests.handler,
+        waitsForUser: true,
       };
       processedTools.push(frontendTool);
 
@@ -321,6 +340,31 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
     renderCustomMessagesList,
     useSingleEndpoint,
   ]);
+
+  const ajoraRef = useRef(ajora);
+  ajoraRef.current = ajora;
+  const storageRef = useRef(storage);
+  storageRef.current = storage;
+  const drafts = useMemo(
+    () =>
+      new DraftStore(storageRef.current, storageKey, (error) => {
+        void ajoraRef.current.emitError({
+          error,
+          code: AjoraCoreErrorCode.STORAGE_FAILED,
+        });
+      }),
+    [storageKey],
+  );
+  useEffect(() => {
+    void drafts.load();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") void drafts.flush();
+    });
+    return () => {
+      subscription.remove();
+      void drafts.flush();
+    };
+  }, [drafts]);
 
   const [, forceUpdate] = useReducer((x) => x + 1, 0);
 
@@ -427,6 +471,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
       uploadAttachment,
       attachmentLimits,
       attachmentsEnabled,
+      drafts,
     }),
     [
       ajora,
@@ -435,6 +480,7 @@ export const AjoraProvider: React.FC<AjoraProviderProps> = ({
       uploadAttachment,
       attachmentLimits,
       attachmentsEnabled,
+      drafts,
     ],
   );
 

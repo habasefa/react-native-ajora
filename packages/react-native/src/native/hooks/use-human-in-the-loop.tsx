@@ -49,6 +49,7 @@ export function useHumanInTheLoop<
   const frontendTool: ReactFrontendTool<T> = {
     ...tool,
     handler: requests.handler,
+    waitsForUser: true,
     render,
   };
 

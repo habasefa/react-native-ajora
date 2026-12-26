@@ -43,6 +43,12 @@ export type FrontendTool<
   ) => Promise<unknown>;
   followUp?: boolean;
   /**
+   * The handler does nothing but wait for the user. When the app was closed
+   * before they answered, it starts again as soon as the chat is open. Other
+   * tools do not, because they may have done their work already.
+   */
+  waitsForUser?: boolean;
+  /**
    * Optional agent ID to constrain this tool to a specific agent.
    * If specified, this tool will only be available to the specified agent.
    */

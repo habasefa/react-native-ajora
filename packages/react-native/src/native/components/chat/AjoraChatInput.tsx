@@ -117,6 +117,7 @@ const AjoraChatInputComponent = forwardRef<
     children,
     style,
     onAttachmentSelect,
+    attachmentDraft,
     attachmentOptions,
     attachmentPicker: AttachmentPicker,
     onAgentSelect,
@@ -215,6 +216,7 @@ const AjoraChatInputComponent = forwardRef<
   const uploader = useAttachmentUploader({
     uploadAttachment,
     limits: attachmentLimits,
+    draft: attachmentDraft,
   });
 
   // ========================================================================

@@ -1,4 +1,5 @@
 import React from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar, StyleSheet } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
@@ -13,7 +14,7 @@ export default function App() {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <AjoraProvider runtimeUrl={RUNTIME_URL}>
+        <AjoraProvider runtimeUrl={RUNTIME_URL} storage={AsyncStorage}>
           <AjoraThemeProvider>
             <StatusBar barStyle="dark-content" />
             <SafeAreaView style={styles.root}>

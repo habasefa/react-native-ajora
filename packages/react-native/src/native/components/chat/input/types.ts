@@ -1,4 +1,7 @@
-import type { AttachmentRejection } from "../../../hooks/use-attachment-uploader";
+import type {
+  AttachmentDraft,
+  AttachmentRejection,
+} from "../../../hooks/use-attachment-uploader";
 import type React from "react";
 import type { StyleProp, TextStyle, View, ViewStyle } from "react-native";
 import type { IoniconsIconName } from "@react-native-vector-icons/ionicons/static";
@@ -106,6 +109,8 @@ export interface AjoraChatInputProps {
     attachments?: FileAttachment[],
     restore?: () => boolean,
   ) => void;
+  /** Attachments that are kept outside of the composer, for each thread. */
+  attachmentDraft?: AttachmentDraft;
   /** Callback to stop the current operation */
   onStop?: () => void;
   /** Whether the agent is currently running */

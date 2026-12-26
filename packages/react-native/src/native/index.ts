@@ -33,6 +33,7 @@ export * from "./lib/slots";
 export * from "./lib/react-core";
 export * from "./lib/fileSystem";
 export * from "./lib/uploader";
+export type { AjoraStorage } from "./lib/draft-store";
 export {
   AjoraIcon,
   type AjoraIconProps,

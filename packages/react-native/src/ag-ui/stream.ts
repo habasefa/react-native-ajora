@@ -30,7 +30,7 @@ export function openStream(
   url: string,
   requestInit: RequestInit,
   signal: AbortSignal,
-  { isRun }: { isRun: boolean },
+  { isRun, checkNow }: { isRun: boolean; checkNow?: Observable<void> },
 ): Observable<BaseEvent> {
   return new Observable((subscriber) => {
     // Detaching from a run, e.g. on a thread switch, only unsubscribes. The
@@ -57,7 +57,7 @@ export function openStream(
         );
       }
       isAccepted = true;
-      return withHeartbeatCheck(response);
+      return withHeartbeatCheck(response, checkNow);
     });
     const events = transformHttpEventStream(responses).subscribe({
       next: (event) => {

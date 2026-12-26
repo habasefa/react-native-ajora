@@ -309,6 +309,54 @@ describe("message view slots", () => {
     expectComplete();
   });
 
+  it("shows the indicator only while no text arrives", async () => {
+    const stream = new Subject<BaseEvent>();
+    agent.script = () => stream;
+    await renderChat(
+      <App thinkingIndicator={(() => <i>waiting</i>) as any} />,
+    );
+    const isShown = () => screen.queryByText("waiting") !== null;
+    const say = (delta: string) =>
+      act(async () => {
+        stream.next({
+          type: EventType.TEXT_MESSAGE_CONTENT,
+          messageId: "a2",
+          delta,
+        } as any);
+        await vi.advanceTimersByTimeAsync(600);
+      });
+    expect(isShown()).toBe(false);
+    type("go");
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await pressSend();
+      expect(isShown()).toBe(true);
+      await act(async () => {
+        for (const event of [
+          { type: EventType.RUN_STARTED, threadId: "thread-1", runId: "r" },
+          {
+            type: EventType.TEXT_MESSAGE_START,
+            messageId: "a2",
+            role: "assistant",
+          },
+        ]) {
+          stream.next(event as any);
+        }
+      });
+      expect(isShown()).toBe(true);
+      await say("One");
+      expect(isShown()).toBe(false);
+      await say(" two");
+      expect(isShown()).toBe(false);
+      await act(() => vi.advanceTimersByTimeAsync(1_000));
+      expect(isShown()).toBe(true);
+      await say(" three");
+      expect(isShown()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("does not re-render finished rows for every streamed token", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;

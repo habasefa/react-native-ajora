@@ -261,8 +261,9 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   }
 
   /**
-   * Skip the pause before the next attempt, e.g. because the app is back on the
-   * screen. Does nothing unless the connection is broken.
+   * Get the connection of the current run going again, e.g. because the app is
+   * back on the screen: skips the pause before the next attempt, or checks a
+   * connection that seems fine.
    */
   reconnectNow(): void {
     this.retryNow.next();
@@ -278,7 +279,10 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     const { signal: stopSignal } = this.abortController;
     const isRun = route === "run";
     return resumableEvents({
-      events: openStream(...this.request(input, route), stopSignal, { isRun }),
+      events: openStream(...this.request(input, route), stopSignal, {
+        isRun,
+        checkNow: this.retryNow,
+      }),
       threadId,
       runId: isRun ? input.runId : undefined,
       signal: stopSignal,
@@ -286,6 +290,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       rejoin: () =>
         openStream(...this.request(input, "connect"), stopSignal, {
           isRun: false,
+          checkNow: this.retryNow,
         }),
       onReconnecting: (isReconnecting) => {
         if (this._isReconnecting === isReconnecting) return;

@@ -95,6 +95,42 @@ async function start(forwardedProps: Record<string, unknown> = {}) {
 }
 const shownText = () => agent.messages.map(({ content }) => content);
 
+it("does not wait for heartbeats after the app was in the background", async () => {
+  await start();
+  streams[0]!.heartbeat();
+  await pass(100);
+  // Alive: something arrives in time.
+  await core.retryRuntimeConnection();
+  await pass(1_000);
+  streams[0]!.send(text("two"));
+  await pass(5_000);
+  expect(streams).toHaveLength(1);
+
+  await core.retryRuntimeConnection();
+  await pass(1_900);
+  expect(streams).toHaveLength(1);
+  await pass(1_500);
+  expect(streams).toHaveLength(2);
+  const again = { runId: streams[0]!.runId };
+  streams[1]!.send(
+    { ...STARTED, ...again },
+    TEXT_START,
+    text("One two three"),
+    TEXT_END,
+    { ...FINISHED, ...again },
+  );
+  streams[1]!.close();
+  await pass(100);
+  expect(shownText()).toEqual(["One two three"]);
+});
+
+it("leaves a silent server without heartbeats alone", async () => {
+  await start();
+  await core.retryRuntimeConnection();
+  await pass(60_000);
+  expect(streams).toHaveLength(1);
+});
+
 it("notices a dead connection by the missing heartbeats", async () => {
   const run = await start();
   streams[0]!.heartbeat();

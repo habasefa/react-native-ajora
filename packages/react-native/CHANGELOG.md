@@ -52,6 +52,9 @@ project follows semantic versioning where practical during the pre-1.0 period.
   user into the next thread.
 - Opening a thread no longer runs a frontend tool that was still open when the
   app was closed. It could do its work twice.
+- An answer goes on within seconds after the app was in the background. Phones
+  cut the connection there without an error, and noticing that took up to 40
+  seconds.
 - An error without a waiting time no longer shows "Try again in 1s" at times.
 - Opening the keyboard no longer moves a short answer or a short conversation
   off the screen: the keyboard covers the empty space below it first.
@@ -64,6 +67,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Changed
 
+- The thinking indicator is hidden while text arrives. It shows before the first
+  word, and again when the text stands still for a second.
 - Streaming an answer takes less than half the processor time, most of all in
   long chats. The chat redraws at most 30 times per second instead of for every
   token, and less often on a phone that is slow to draw, so that typing and

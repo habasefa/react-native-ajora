@@ -1,7 +1,10 @@
+import type { Observable } from "rxjs";
 import { AjoraError } from "../shared";
 
 /** `@ajora/server` sends one every 15 s. */
 const MAX_SILENCE_MS = 40_000;
+/** When there is a reason to doubt the connection. */
+const MAX_DOUBTFUL_SILENCE_MS = 2_000;
 
 const COLON = 58;
 const LINE_FEED = 10;
@@ -20,8 +23,15 @@ const hasComment = (bytes: Uint8Array) =>
  *
  * Only for servers that send heartbeats, which is known from the first one on.
  * For others, silence can also mean that the agent is working.
+ *
+ * `checkNow` emits when the connection may have died, e.g. because the app was
+ * in the background. If nothing arrives soon after that, it counts as dead: to
+ * join a run again is cheaper than to wait for the next heartbeat.
  */
-export function withHeartbeatCheck(response: Response): Response {
+export function withHeartbeatCheck(
+  response: Response,
+  checkNow?: Observable<void>,
+): Response {
   const { ok, status, statusText, headers, body } = response;
   const getReader = () => {
     const reader = body!.getReader();
@@ -29,21 +39,24 @@ export function withHeartbeatCheck(response: Response): Response {
 
     const read = async () => {
       if (!hasHeartbeat) return reader.read();
-      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      let checks: { unsubscribe: () => void } | undefined;
       const silence = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          reject(
-            new AjoraError(
-              `The server sent nothing, not even a heartbeat, for ${MAX_SILENCE_MS} ms`,
-              { kind: "network" },
-            ),
+        const failAfter = (ms: number) => {
+          const error = new AjoraError(
+            `The server sent nothing, not even a heartbeat, for ${ms} ms`,
+            { kind: "network" },
           );
-        }, MAX_SILENCE_MS);
+          timers.push(setTimeout(() => reject(error), ms));
+        };
+        failAfter(MAX_SILENCE_MS);
+        checks = checkNow?.subscribe(() => failAfter(MAX_DOUBTFUL_SILENCE_MS));
       });
       try {
         return await Promise.race([reader.read(), silence]);
       } finally {
-        clearTimeout(timer);
+        timers.forEach(clearTimeout);
+        checks?.unsubscribe();
       }
     };
 

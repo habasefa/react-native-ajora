@@ -52,6 +52,7 @@ import {
   AjoraChatDefaultLabels,
   useAjoraChatConfiguration,
 } from "../../providers/AjoraChatConfigurationProvider";
+import { useIsWaiting } from "../../hooks/use-is-waiting";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
 import type { AjoraTextRenderer } from "../../types";
 
@@ -374,16 +375,11 @@ function AjoraChatViewInner({
 
   // Thinking indicator gets lifted out of `AjoraChatMessageView` and into
   // FlashList's footer so it doesn't have to live inside an unvirtualized
-  // wrapper. Same conditions as before: running + last message isn't a
-  // pending tool call.
-  const isToolCall =
-    lastMessage?.role === "assistant" &&
-    Array.isArray((lastMessage as any).toolCalls) &&
-    (lastMessage as any).toolCalls.length > 0;
+  // wrapper.
+  const isWaiting = useIsWaiting(lastMessage, isRunning);
   const shouldShowThinking =
     (messageViewProps.showThinkingIndicator ?? showThinkingIndicator) &&
-    isRunning &&
-    !isToolCall;
+    isWaiting;
   // Pull live chain-of-thought for the active agent so the indicator can
   // surface streaming title + last reasoning line. agentId comes from the
   // configuration provider so this view doesn't need a new prop; if no

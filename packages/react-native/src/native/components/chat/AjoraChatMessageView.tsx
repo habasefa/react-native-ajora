@@ -22,6 +22,7 @@ import {
 import { useAjora } from "../../providers/AjoraProvider";
 import { useAjoraTheme } from "../../providers/AjoraThemeProvider";
 import { AjoraRenderBoundary } from "../AjoraRenderBoundary";
+import { useIsWaiting } from "../../hooks/use-is-waiting";
 import { useLiveThinking } from "../../hooks/use-live-thinking";
 import type { AjoraTextRenderer } from "../../types";
 
@@ -455,18 +456,8 @@ export function AjoraChatMessageView({
     [agentMessages],
   );
 
-  // Determine if we should show the thinking indicator
-  // Show when running, except when waiting for tool execution (isToolCall).
-  // We WANT to show it after tool execution ends (isToolResult), so we don't exclude that.
-  const lastMessage = messages[messages.length - 1];
-
-  // Check for tool call states
-  const isToolCall =
-    lastMessage?.role === "assistant" &&
-    Array.isArray((lastMessage as any).toolCalls) &&
-    (lastMessage as any).toolCalls.length > 0;
-
-  const shouldShowThinking = showThinkingIndicator && isRunning && !isToolCall;
+  const isWaiting = useIsWaiting(messages[messages.length - 1], isRunning);
+  const shouldShowThinking = showThinkingIndicator && isWaiting;
 
   // Match the FlashList path in AjoraChatView: surface live chain-of-thought
   // (title + last reasoning line) into the indicator slot. agentId comes from

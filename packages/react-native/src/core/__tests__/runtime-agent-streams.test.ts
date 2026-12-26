@@ -210,6 +210,12 @@ describe("runtime agent streams", () => {
       return { agent, core, onError };
     };
 
+    /** Like a server that neither sends a run again nor has a history. */
+    const cannotResume = () =>
+      fetchMock.mockImplementation(
+        async () => new Response("{}", { status: 404 }),
+      );
+
     it("does not take a stream that ends before the run for a complete answer", async () => {
       const { agent, core, onError } = setup();
       const run = core.runAgent({ agent }).catch((e) => e);
@@ -222,6 +228,7 @@ describe("runtime agent streams", () => {
       await vi.waitFor(() =>
         expect(agent.messages[0]).toMatchObject({ content: "Half an" }),
       );
+      cannotResume();
       streams[0]!.close();
       expect(await run).toMatchObject({
         kind: "interrupted",
@@ -241,6 +248,7 @@ describe("runtime agent streams", () => {
         { type: "TOOL_CALL_ARGS", toolCallId: "c", delta: '{"q":' },
       );
       await vi.waitFor(() => expect(agent.messages).toHaveLength(1));
+      cannotResume();
       streams[0]!.close();
       await run;
       expect(agent.messages[1]).toMatchObject({

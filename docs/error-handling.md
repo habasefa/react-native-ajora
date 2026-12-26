@@ -108,8 +108,14 @@ whole component, use the `errorMessage` slot. It receives `error`, `onRetry`,
   composer, and sending again is the retry.
 - **The run started and failed.** The message stays, and "Try again" replaces the
   unfinished answer. Completed tool calls stay.
-- **The connection broke during an answer.** "Try again" first fetches the answer
-  that the server may have finished, and asks again only if there is none.
+- **The connection broke during an answer.** The library joins the answer again
+  and goes on where it stopped, with pauses of up to 5 seconds between attempts
+  and at once when the app comes back to the screen. If the answer was finished
+  meanwhile, it comes from the history. The agent is never asked twice. The chat
+  shows "Reconnecting…", and `useIsReconnecting()` tells your own interface.
+  After about a minute and a half without success, the error `interrupted` shows.
+  "Try again" then fetches the answer that the server may have finished, and asks
+  again only if there is none.
 - **The server asked to wait.** The button counts down until `retryAfterMs` has
   passed.
 - **Trying again cannot help**, as for a file that is too large. There is no

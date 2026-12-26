@@ -262,11 +262,14 @@ export class AjoraCore {
 
   /**
    * Connect to the runtime now instead of waiting for the next automatic retry,
-   * e.g. from a "Try again" button. Does nothing without a runtime URL, while
-   * connecting or when connected. Never throws: watch the connection status for
-   * the outcome.
+   * e.g. from a "Try again" button, and the same for answers whose connection
+   * broke. Does nothing without a runtime URL, while connecting or when
+   * connected. Never throws: watch the connection status for the outcome.
    */
   async retryRuntimeConnection(): Promise<void> {
+    for (const agent of Object.values(this.agents)) {
+      if (agent instanceof ProxiedAjoraRuntimeAgent) agent.reconnectNow();
+    }
     await this.agentRegistry.retryConnection();
   }
 

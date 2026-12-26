@@ -3,6 +3,7 @@
  * a new version of the protocol is dealt with in this folder.
  */
 export {
+  type Interrupt,
   AbstractAgent,
   EventType,
   HttpAgent,
@@ -32,4 +33,5 @@ export {
   type UserMessage,
 } from "@ag-ui/client";
 export { mediaPart, readMessages, type MediaPart } from "./messages";
-export { streamEvents } from "./stream";
+export { resumableEvents } from "./resumable";
+export { openStream, streamEvents } from "./stream";

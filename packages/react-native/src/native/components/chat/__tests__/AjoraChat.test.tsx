@@ -70,6 +70,7 @@ import { AjoraChatInput } from "../AjoraChatInput";
 import { Keyboard, Linking } from "react-native";
 import AjoraChatErrorMessage from "../AjoraChatErrorMessage";
 import AjoraChatView from "../AjoraChatView";
+import { ReconnectingNotice } from "../ReconnectingNotice";
 import { WildcardToolCallRender } from "../WildcardToolCallRender";
 import { AjoraPopup } from "../AjoraPopup";
 import { AjoraChatUserMessage } from "../AjoraChatUserMessage";
@@ -581,6 +582,19 @@ it("shows and reports the error of an answer that the chat rejoined", async () =
 
   expect(screen.getByText(/very busy/)).toBeTruthy();
   expect(onError).toHaveBeenCalledTimes(1);
+});
+
+it("says that it reconnects, unless that is over at once", async () => {
+  vi.useFakeTimers();
+  try {
+    render(<ReconnectingNotice />);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.queryByText("Reconnecting...")).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(screen.getByText("Reconnecting...")).toBeTruthy();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 describe("answers that a lost connection interrupts", () => {

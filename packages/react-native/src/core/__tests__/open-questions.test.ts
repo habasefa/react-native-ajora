@@ -62,3 +62,13 @@ it("does not show reasoning twice when history names it differently", async () =
   await core.loadHistory({ agent, threadId: "t" });
   expect(agent.messages.map(({ id }) => id)).toEqual(["stored", "m", "q2"]);
 });
+
+it("still knows what the agent waits for after a fresh start", async () => {
+  const interrupts = [{ id: "i", reason: "approval" }];
+  const messages = [{ id: "m", role: "assistant", content: "May I?" }];
+  fetchMock.mockResolvedValueOnce(
+    Response.json({ messages, hasMore: false, interrupts }),
+  );
+  await core.loadHistory({ agent, threadId: "t" });
+  expect(agent.pendingInterrupts).toEqual(interrupts);
+});

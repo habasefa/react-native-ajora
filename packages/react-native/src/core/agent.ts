@@ -2,6 +2,9 @@ import {
   HttpAgent,
   PROTOCOL_VERSION,
   readMessages,
+  type Interrupt,
+  openStream,
+  resumableEvents,
   streamEvents,
   type AgentSubscriber,
   type BaseEvent,
@@ -11,9 +14,10 @@ import {
   type RunAgentParameters,
   type RunAgentResult,
 } from "../ag-ui";
-import { Observable } from "rxjs";
+import { Subject, type Observable } from "rxjs";
 import { AjoraRuntimeTransport } from "./types";
-import { AjoraError, randomUUID } from "../shared";
+import { AjoraError, logger, randomUUID } from "../shared";
+import { mergeHistory } from "./utils/merge-history";
 import { requestJson } from "./utils/request";
 
 export interface ProxiedAjoraRuntimeAgentConfig extends Omit<
@@ -41,6 +45,8 @@ export interface FetchHistoryResponse {
   hasMore: boolean;
   /** Cursor to pass as `beforeMessageId` for the next "load earlier" page. */
   oldestMessageId: string | null;
+  /** What the agent waits for, e.g. an approval, if its last run ended so. */
+  interrupts?: Interrupt[];
 }
 
 // ============================================================================
@@ -80,11 +86,21 @@ export interface ListThreadsResponse {
 
 /** For requests that only read. */
 const READ_RETRIES = { maxRetries: 2 };
+/**
+ * Stopping twice does no harm, and a user often stops because nothing arrives.
+ * Without another attempt the agent would go on after the connection is back.
+ */
+const STOP_RETRIES = { maxRetries: 20 };
 
 export class ProxiedAjoraRuntimeAgent extends HttpAgent {
   runtimeUrl?: string;
   private transport: AjoraRuntimeTransport;
   private singleEndpointUrl?: string;
+  /** A stop that has not reached the server yet. */
+  private pendingStop?: AbortController;
+  private _isReconnecting = false;
+  private reconnectingListeners = new Set<() => void>();
+  private retryNow = new Subject<void>();
 
   constructor(config: ProxiedAjoraRuntimeAgentConfig) {
     const normalizedRuntimeUrl = config.runtimeUrl
@@ -121,108 +137,62 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     // the chat wedged in "processing". Mirrors the connectAgent-timeout
     // pattern: the next runAgent/connectAgent creates a fresh
     // AbortController, so aborting here can't poison later runs.
-    try {
-      this.abortController.abort();
-    } catch {
-      /* best-effort */
-    }
+    this.abortController.abort();
     this.isRunning = false;
 
-    if (!this.agentId || !this.threadId) {
-      return false;
-    }
+    const { agentId, threadId } = this;
+    const url =
+      this.transport === "single"
+        ? this.singleEndpointUrl
+        : this.runtimeUrl &&
+          `${this.runtimeUrl}/agent/${encodeURIComponent(agentId ?? "")}/stop/${encodeURIComponent(threadId)}`;
+    if (!agentId || !threadId || !url) return false;
 
-    if (typeof fetch === "undefined") {
-      return false;
-    }
-
-    const sendStop = async (
-      url: string,
-      init: RequestInit,
-    ): Promise<boolean> => {
-      try {
-        const response = await fetch(url, init);
-        if (!response.ok) {
-          console.warn(
-            `ProxiedAjoraRuntimeAgent: stop request returned ${response.status}`,
-          );
-          return false;
-        }
-        return true;
-      } catch (error) {
-        console.error(
-          "ProxiedAjoraRuntimeAgent: stop request failed",
-          error,
-        );
-        return false;
+    const body = { method: "agent/stop", params: { agentId, threadId } };
+    this.pendingStop?.abort();
+    const pendingStop = new AbortController();
+    this.pendingStop = pendingStop;
+    try {
+      await requestJson(
+        url,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...this.headers },
+          ...(this.transport === "single"
+            ? { body: JSON.stringify(body) }
+            : {}),
+          signal: pendingStop.signal,
+        },
+        STOP_RETRIES,
+      );
+      return true;
+    } catch (error) {
+      if (!pendingStop.signal.aborted) {
+        logger.warn("The server could not be told to stop the answer", error);
       }
-    };
-
-    if (this.transport === "single") {
-      if (!this.singleEndpointUrl) {
-        return false;
-      }
-
-      return sendStop(this.singleEndpointUrl, {
-        method: "POST",
-        headers: new Headers({
-          ...this.headers,
-          "Content-Type": "application/json",
-        }),
-        body: JSON.stringify({
-          method: "agent/stop",
-          params: {
-            agentId: this.agentId,
-            threadId: this.threadId,
-          },
-        }),
-      });
-    }
-
-    if (!this.runtimeUrl) {
       return false;
     }
-
-    const stopUrl = `${this.runtimeUrl}/agent/${encodeURIComponent(this.agentId)}/stop/${encodeURIComponent(this.threadId)}`;
-
-    return sendStop(stopUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...this.headers,
-      },
-    });
   }
 
   connect(input: RunAgentInput): Observable<BaseEvent> {
-    if (this.transport === "single") {
-      if (!this.singleEndpointUrl) {
-        throw new AjoraError("Single endpoint transport requires a runtimeUrl", {
-          kind: "configuration",
-        });
-      }
+    return this.resumable(input, "connect");
+  }
 
-      const requestInit = this.createSingleRouteRequestInit(
-        input,
-        "agent/connect",
-        {
-          agentId: this.agentId!,
-        },
-      );
-      return streamEvents(
-        this.singleEndpointUrl,
-        requestInit,
-        this.abortController.signal,
-        { isRun: false },
-      );
+  public run(input: RunAgentInput): Observable<BaseEvent> {
+    // It is for the answer before this one, and would stop this one instead.
+    this.pendingStop?.abort();
+    const { isEphemeral, stateless } = (input.forwardedProps ?? {}) as Record<
+      string,
+      unknown
+    >;
+    if (isEphemeral || stateless) {
+      // The server ends such a run with its connection.
+      const { signal } = this.abortController;
+      return streamEvents(...this.request(input, "run"), signal, {
+        isRun: true,
+      });
     }
-
-    return streamEvents(
-      `${this.runtimeUrl}/agent/${encodeURIComponent(this.agentId!)}/connect`,
-      this.requestInit(input),
-      this.abortController.signal,
-      { isRun: false },
-    );
+    return this.resumable(input, "run");
   }
 
   /**
@@ -231,9 +201,8 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
    * empty threads) would otherwise keep `isRunning` true and lock the chat input
    * in "processing" mode.
    *
-   * There is deliberately no limit after that: a live answer can take minutes,
-   * and the keep-alive comments a server sends meanwhile are not visible here,
-   * so silence does not mean that the connection is dead.
+   * A live answer can take minutes, so there is no limit after that. A dead
+   * connection shows by the missing heartbeats of the server.
    */
   private static readonly CONNECT_TIMEOUT_MS = 15_000;
 
@@ -280,35 +249,89 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     }
   }
 
-  public run(input: RunAgentInput): Observable<BaseEvent> {
+  /** Whether the connection of the current run broke and is being repaired. */
+  get isReconnecting(): boolean {
+    return this._isReconnecting;
+  }
+
+  /** Calls `listener` whenever `isReconnecting` changes. */
+  onReconnectingChange(listener: () => void): () => void {
+    this.reconnectingListeners.add(listener);
+    return () => void this.reconnectingListeners.delete(listener);
+  }
+
+  /**
+   * Skip the pause before the next attempt, e.g. because the app is back on the
+   * screen. Does nothing unless the connection is broken.
+   */
+  reconnectNow(): void {
+    this.retryNow.next();
+  }
+
+  /** The stream of a route, repaired when its connection breaks. */
+  private resumable(
+    input: RunAgentInput,
+    route: "run" | "connect",
+  ): Observable<BaseEvent> {
+    const { threadId } = input;
+    // The agent has another controller once its next run starts.
+    const { signal: stopSignal } = this.abortController;
+    const isRun = route === "run";
+    return resumableEvents({
+      events: openStream(...this.request(input, route), stopSignal, { isRun }),
+      threadId,
+      runId: isRun ? input.runId : undefined,
+      signal: stopSignal,
+      retryNow: this.retryNow,
+      rejoin: () =>
+        openStream(...this.request(input, "connect"), stopSignal, {
+          isRun: false,
+        }),
+      onReconnecting: (isReconnecting) => {
+        if (this._isReconnecting === isReconnecting) return;
+        this._isReconnecting = isReconnecting;
+        this.reconnectingListeners.forEach((listener) => listener());
+      },
+      loadAnswer: async (received, signal) => {
+        const { messages, interrupts } = await this.fetchHistory({
+          threadId,
+          signal,
+        });
+        const answer = messages
+          .filter(({ role }) => role !== "reasoning")
+          .at(-1);
+        const isNew =
+          answer?.role === "assistant" &&
+          !input.messages.some(({ id }) => id === answer.id);
+        if (!isNew) return null;
+        const complete = this.messages.filter(({ id }) => !received.has(id));
+        return { messages: mergeHistory(complete, messages), interrupts };
+      },
+    });
+  }
+
+  /** With the headers of this moment: a sign-in can be renewed meanwhile. */
+  private request(
+    input: RunAgentInput,
+    route: "run" | "connect",
+  ): [url: string, init: RequestInit] {
+    const agentId = this.agentId!;
     if (this.transport === "single") {
       if (!this.singleEndpointUrl) {
         throw new AjoraError("Single endpoint transport requires a runtimeUrl", {
           kind: "configuration",
         });
       }
-
-      const requestInit = this.createSingleRouteRequestInit(
-        input,
-        "agent/run",
-        {
-          agentId: this.agentId!,
-        },
-      );
-      return streamEvents(
+      return [
         this.singleEndpointUrl,
-        requestInit,
-        this.abortController.signal,
-        { isRun: true },
-      );
+        this.createSingleRouteRequestInit(input, `agent/${route}`, { agentId }),
+      ];
     }
-
-    return streamEvents(
-      this.url,
-      this.requestInit(input),
-      this.abortController.signal,
-      { isRun: true },
-    );
+    const url =
+      route === "run"
+        ? this.url
+        : `${this.runtimeUrl}/agent/${encodeURIComponent(agentId)}/connect`;
+    return [url, this.requestInit(input)];
   }
 
   /**
@@ -395,6 +418,7 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
       messages: readMessages(payload.messages),
       hasMore: payload.hasMore,
       oldestMessageId: payload.oldestMessageId ?? null,
+      interrupts: payload.interrupts,
     };
   }
 
@@ -461,6 +485,11 @@ export class ProxiedAjoraRuntimeAgent extends HttpAgent {
     cloned.runtimeUrl = this.runtimeUrl;
     cloned.transport = this.transport;
     cloned.singleEndpointUrl = this.singleEndpointUrl;
+    // `HttpAgent.clone` does not run the constructor.
+    cloned.pendingStop = undefined;
+    cloned._isReconnecting = false;
+    cloned.reconnectingListeners = new Set();
+    cloned.retryNow = new Subject();
     return cloned;
   }
 

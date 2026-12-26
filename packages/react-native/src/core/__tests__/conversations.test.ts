@@ -9,9 +9,10 @@ import { z } from "zod";
 import { DemoAgent } from "../../../../../example-server/demo-agent";
 import { mediaPart } from "../../ag-ui";
 import { toShownMessages } from "../../native/lib/shown-messages";
+import type { ProxiedAjoraRuntimeAgent } from "../agent";
 import { AjoraCore, AjoraCoreRuntimeConnectionStatus } from "../core";
 
-type Agent = NonNullable<ReturnType<AjoraCore["getAgent"]>>;
+type Agent = ProxiedAjoraRuntimeAgent;
 
 const PHOTO = "https://files.test/leaf.png";
 const photoContent = [
@@ -60,7 +61,7 @@ describe.each(["rest", "single"] as const)("a conversation, %s", (transport) => 
         AjoraCoreRuntimeConnectionStatus.Connected,
       ),
     );
-    agent = core.getAgent("default")!;
+    agent = core.getAgent("default") as Agent;
     agent.threadId = "chat";
   }
 
@@ -187,29 +188,121 @@ describe.each(["rest", "single"] as const)("a conversation, %s", (transport) => 
     expect(errors).toEqual(["agent_run_error_event"]);
   });
 
-  it("gets the rest of an answer after losing the connection", async () => {
+  /** Breaks the connection after so many chunks of the next stream. */
+  function cutStreamAfter(chunks: number, onCut = () => {}) {
     network = (response) => {
       if (!response.headers.get("content-type")?.includes("event-stream")) {
         return response;
       }
       network = (later) => later;
       const reader = response.body!.getReader();
-      let left = 12;
+      let left = chunks;
       const cut = new ReadableStream({
         async pull(controller) {
-          const { value } = await reader.read();
-          if (left-- > 0) return controller.enqueue(value);
+          if (left-- > 0) {
+            const { value, done } = await reader.read();
+            return done ? controller.close() : controller.enqueue(value);
+          }
+          onCut();
           controller.error(new TypeError("Network request failed"));
           await reader.cancel();
         },
       });
       return new Response(cut as never, response);
     };
-    await expect(send("long")).rejects.toMatchObject({ kind: "interrupted" });
+  }
 
-    await core.connectAgent({ agent });
-    expect(shown(agent)).toHaveLength(2);
-    expect(shown(agent)[1]).toMatch(/Part 1\..*Part 12\..*connection\.$/s);
+  /** Without the pauses between the attempts. */
+  const reconnectAtOnce = () =>
+    agent.onReconnectingChange(() =>
+      setTimeout(() => agent.reconnectNow(), 0),
+    );
+
+  it.each(["weather", "think", "format"])(
+    "loses nothing of an answer (%s), wherever the connection breaks",
+    async (question) => {
+      await send(question);
+      const [, ...expected] = shown(agent);
+
+      for (let chunks = 0; chunks < 40; chunks++) {
+        agent.threadId = `cut-${chunks}`;
+        agent.setMessages([]);
+        let isCut = false;
+        cutStreamAfter(chunks, () => (isCut = true));
+        const stop = reconnectAtOnce();
+        await send(question);
+        stop();
+        expect(shown(agent).slice(1), `after ${chunks} chunks`).toEqual(
+          expected,
+        );
+        expect(new Set(agent.messages.map(({ id }) => id)).size).toBe(
+          agent.messages.length,
+        );
+        if (!isCut) break;
+      }
+      expect(errors).toEqual([]);
+    },
+  );
+
+  it("takes an answer that was finished meanwhile from the history", async () => {
+    await send("weather");
+    cutStreamAfter(12);
+    const run = send("long");
+    await vi.waitFor(() => expect(agent.isReconnecting).toBe(true));
+    expect(agent.isRunning).toBe(true);
+    // The first attempt comes once the server is done.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    network = () => new Response("{}", { status: 503 });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    network = (response) => response;
+    agent.reconnectNow();
+    await run;
+
+    expect(agent.isReconnecting).toBe(false);
+    expect(shown(agent)).toHaveLength(6);
+    expect(shown(agent).at(-1)).toMatch(/Part 1\..*Part 12\..*connection\.$/s);
+    expect(errors).toEqual([]);
+  });
+
+  it("runs a tool of the app once, although its call was cut off", async () => {
+    const handler = vi.fn(async () => "Bole Road");
+    core.addTool({ name: "findStreet", parameters: z.object({}), handler });
+    for (const chunks of [1, 2, 3, 4]) {
+      handler.mockClear();
+      agent.threadId = `tool-${chunks}`;
+      agent.setMessages([]);
+      cutStreamAfter(chunks);
+      const stop = reconnectAtOnce();
+      await send("findStreet");
+      stop();
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(shown(agent).at(-1)).toBe(
+        "assistant: The app answered: Bole Road",
+      );
+    }
+  });
+
+  it("can be stopped while the connection is broken", async () => {
+    cutStreamAfter(12, () => {
+      network = () => Response.error();
+    });
+    const run = send("long");
+    await vi.waitFor(() => expect(agent.isReconnecting).toBe(true));
+    network = (response) => response;
+    core.stopAgent({ agent });
+    await run;
+    expect(agent.isRunning).toBe(false);
+    expect(agent.isReconnecting).toBe(false);
+    expect(errors).toEqual([]);
+  });
+
+  it("says so when the session expired meanwhile", async () => {
+    cutStreamAfter(12, () => {
+      network = () => new Response("{}", { status: 401 });
+    });
+    await expect(send("long")).rejects.toMatchObject({ kind: "unauthorized" });
+    expect(shown(agent)[1]).toContain("Part 1.");
+    expect(errors).toHaveLength(1);
   });
 
   it("joins an answer that is being written after a fresh start", async () => {

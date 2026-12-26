@@ -1,4 +1,5 @@
 import { useAgent } from "../../hooks/use-agent";
+import { useIsReconnecting } from "../../hooks/use-is-reconnecting";
 import { useHistory } from "../../hooks/use-history";
 import { useSuggestions } from "../../hooks/use-suggestions";
 import { AjoraChatView, AjoraChatViewProps } from "./AjoraChatView";
@@ -226,6 +227,7 @@ function AjoraChatInner({
   );
 
   const { agent } = useAgent({ agentId: resolvedAgentId });
+  const isReconnecting = useIsReconnecting({ agentId: resolvedAgentId });
   const { ajora } = useAjora();
 
   // Resolve a real model id. Consumers commonly initialise
@@ -658,6 +660,7 @@ function AjoraChatInner({
   const mergedProps = merge(
     {
       isRunning: agent.isRunning,
+      isReconnecting,
       // Surface initial-load progress to the chat view so it can show a
       // loading indicator instead of an empty-state flash on thread switch.
       isLoading:

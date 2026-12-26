@@ -53,14 +53,17 @@ export function observableToSseResponse(
   // emits 'aborted'. Release the subscription and heartbeat in that path too.
   void writer.closed.catch(() => cleanup());
 
-  // Start heartbeat
-  heartbeatTimer = setInterval(() => {
+  const sendHeartbeat = () => {
     if (signal.aborted || streamClosed) {
       void cleanup();
       return;
     }
     writer.write(HEARTBEAT_PAYLOAD).catch(() => void cleanup());
-  }, HEARTBEAT_INTERVAL_MS);
+  };
+  // The first one tells the app that it can count on them: without any for a
+  // while, it takes the connection for dead.
+  sendHeartbeat();
+  heartbeatTimer = setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
 
   subscription = events$.subscribe({
     next: async (event) => {

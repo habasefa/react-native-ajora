@@ -35,6 +35,7 @@ import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
   useRenderMessage,
 } from "./AjoraChatMessageView";
+import { ReconnectingNotice } from "./ReconnectingNotice";
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
 import AjoraChatEmptyState from "./AjoraChatEmptyState";
 import AjoraChatLoadingState from "./AjoraChatLoadingState";
@@ -74,6 +75,8 @@ export type AjoraChatViewProps = WithSlots<
     messages?: Message[];
     /** Whether a run is in progress. */
     isRunning?: boolean;
+    /** Whether the connection of the answer in progress is being repaired. */
+    isReconnecting?: boolean;
     /** Whether the conversation is being loaded. */
     isLoading?: boolean;
     inputProps?: Partial<Omit<AjoraChatInputProps, "children">>;
@@ -162,6 +165,7 @@ function AjoraChatViewInner({
   messages = [],
   inputProps,
   isRunning = false,
+  isReconnecting = false,
   isLoading = false,
   error,
   isDraftRestored = false,
@@ -535,6 +539,7 @@ function AjoraChatViewInner({
   const ListFooter = (
     <>
       {BoundThinkingIndicator}
+      {isReconnecting ? <ReconnectingNotice /> : null}
       {BoundRunErrorMessage}
       {BoundSuggestionView}
       {showDisclaimerInList ? (

@@ -22,9 +22,20 @@ project follows semantic versioning where practical during the pre-1.0 period.
 ### Added
 
 - `disclaimerPlacement="above"` keeps the disclaimer just above the composer.
+- An answer goes on by itself after the connection breaks, from the character
+  where it stopped, and nothing is asked twice. If it was finished meanwhile, it
+  comes from the history. Until then the chat shows "Reconnecting…"; the label is
+  `chatLoadingReconnecting`. An own interface can use `useIsReconnecting`. Needs
+  `@ajora/server`, or a server with the same `connect` route.
+- A connection that died without an error, for example after a change of
+  networks, is noticed after 40 seconds, if the server sends heartbeats.
 
 ### Fixed
 
+- Stopping an answer without a connection stops the agent once the connection is
+  back. Before, only the chat stopped, and the agent went on.
+- What an agent waits for, such as an approval, is in `agent.pendingInterrupts`
+  again after a restart.
 - Opening the keyboard no longer moves a short answer or a short conversation
   off the screen: the keyboard covers the empty space below it first.
 - What the agent thought stays with its answer. Before, it was gone when the

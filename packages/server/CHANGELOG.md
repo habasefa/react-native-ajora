@@ -10,6 +10,11 @@ All notable changes to `@ajora/server` will be documented here. The format follo
 - The history for AG-UI 1.x clients says when reasoning began and ended, in the
   `metadata` of the message.
 
+### Changed
+
+- A stream starts with a heartbeat, so that the app knows to expect them and
+  notices a dead connection.
+
 ### Fixed
 
 - An answer that was regenerated is replaced in the stored chat. Before, opening

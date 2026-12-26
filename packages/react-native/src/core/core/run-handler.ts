@@ -8,6 +8,7 @@ import {
   ToolCall,
 } from "../../ag-ui";
 import { AjoraError, randomUUID, logger } from "../../shared";
+import { mergeHistory } from "../utils/merge-history";
 import { toRunError } from "../utils/run-error";
 import { zodToJsonSchema } from "zod-to-json-schema";
 import { AjoraCoreErrorCode, type AjoraCoreFriendsAccess } from "./core-types";
@@ -227,8 +228,8 @@ export class RunHandler {
    * Load persisted history for a thread and merge it into the agent's
    * in-memory `messages` array.
    *
-   * - When `beforeMessageId` is omitted (initial load): replaces the agent's
-   *   messages with the fetched page. Existing messages are discarded.
+   * - When `beforeMessageId` is omitted (initial load): merges the fetched page
+   *   with the messages that the agent has already.
    * - When `beforeMessageId` is provided (load earlier): prepends the fetched
    *   page to the existing messages, deduplicating by id so a stale cursor
    *   never produces duplicates.
@@ -265,30 +266,13 @@ export class RunHandler {
       if (signal?.aborted) return response;
 
       if (beforeMessageId === undefined) {
-        // Initial load: merge server history with any messages the agent
-        // already has (e.g., from a connect() that finished first or a
-        // user-typed message). Server messages come first (they're older),
-        // then any local-only messages that aren't in the server response.
-        // On a reload, pages that were loaded earlier are older still.
+        if (!agent.isRunning) {
+          agent.pendingInterrupts = response.interrupts ?? [];
+        }
         if (response.messages.length > 0) {
-          const existing = agent.messages ?? [];
-          const serverIds = new Set(response.messages.map((m) => m.id));
-          const isLocal = existing.map((message, index) => {
-            // Reasoning goes with the answer after it, whatever its own id.
-            const owner =
-              message.role === "reasoning"
-                ? existing.slice(index).find(({ role }) => role !== "reasoning")
-                : message;
-            return !serverIds.has((owner ?? message).id);
-          });
-          const firstShared = Math.max(0, isLocal.indexOf(false));
-          agent.setMessages([
-            ...existing.slice(0, firstShared),
-            ...response.messages,
-            ...existing.filter(
-              (_, index) => index >= firstShared && isLocal[index],
-            ),
-          ]);
+          agent.setMessages(
+            mergeHistory(agent.messages ?? [], response.messages),
+          );
         }
       } else if (response.messages.length > 0) {
         // Load earlier: prepend, deduping by id.

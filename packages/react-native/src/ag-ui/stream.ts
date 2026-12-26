@@ -4,17 +4,29 @@ import {
   transformHttpEventStream,
   type BaseEvent,
 } from "@ag-ui/client";
-import { Observable } from "rxjs";
+import { concatMap, defer, Observable } from "rxjs";
 import { AjoraError, readResponseError, streamingFetch } from "../shared";
+import { withHeartbeatCheck } from "./heartbeat";
 import { eventReader } from "./reader";
 
+/** The events of one request, ready for AG-UI's client. See `openStream`. */
+export function streamEvents(
+  ...request: Parameters<typeof openStream>
+): Observable<BaseEvent> {
+  return defer(() => {
+    const read = eventReader();
+    return openStream(...request).pipe(concatMap((event) => read(event)));
+  });
+}
+
 /**
- * Send an AG-UI request and stream its events. Every request has to go through
- * here: AG-UI's own `HttpAgent.run` cannot read a streamed body in React Native.
+ * Send an AG-UI request and stream its events, as the server wrote them. Every
+ * request has to go through here: AG-UI's own `HttpAgent.run` cannot read a
+ * streamed body in React Native.
  *
  * Every failure of the stream leaves here as an `AjoraError`.
  */
-export function streamEvents(
+export function openStream(
   url: string,
   requestInit: RequestInit,
   signal: AbortSignal,
@@ -32,7 +44,7 @@ export function streamEvents(
     let isAccepted = false;
     let hasEvents = false;
     let isRunOpen = false;
-    const read = eventReader();
+    let isRunOver = false;
     const responses = runHttpRequest(async () => {
       const init = { ...requestInit, signal: request.signal };
       const response = await streamingFetch(url, init);
@@ -45,20 +57,22 @@ export function streamEvents(
         );
       }
       isAccepted = true;
-      return response;
+      return withHeartbeatCheck(response);
     });
     const events = transformHttpEventStream(responses).subscribe({
       next: (event) => {
         hasEvents = true;
         if (event.type === EventType.RUN_STARTED) {
           isRunOpen = true;
+          isRunOver = false;
         } else if (
           event.type === EventType.RUN_FINISHED ||
           event.type === EventType.RUN_ERROR
         ) {
           isRunOpen = false;
+          isRunOver = true;
         }
-        for (const each of read(event)) subscriber.next(each);
+        subscriber.next(event);
       },
       error: (error) => {
         // A stopped request ends quietly. How it fails depends on the fetch
@@ -69,11 +83,16 @@ export function streamEvents(
           return;
         }
         const failure = AjoraError.from(error, { fallback: "network" });
-        subscriber.error(
+        const isLost =
           isAccepted &&
-            (failure.kind === "network" || failure.kind === "timeout")
-            ? AjoraError.from(failure, { kind: "interrupted" })
-            : failure,
+          (failure.kind === "network" || failure.kind === "timeout");
+        if (isLost && isRunOver) {
+          // Everything had arrived, only the end of the response was missing.
+          subscriber.complete();
+          return;
+        }
+        subscriber.error(
+          isLost ? AjoraError.from(failure, { kind: "interrupted" }) : failure,
         );
       },
       complete: () => {

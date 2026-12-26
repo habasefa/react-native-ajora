@@ -144,8 +144,9 @@ interface ChatFailure {
    * - `resume`: the connection broke, but the server may have finished the
    *   answer. Fetch it, and ask again only if there is none.
    * - `draft`: the message is back in the composer, so Send is the only retry.
+   * - `regenerate`: the earlier answer is back. Regenerate this message again.
    */
-  recovery: "run" | "resume" | "draft";
+  recovery: "run" | "resume" | "draft" | { regenerate: string };
 }
 
 /**
@@ -497,18 +498,26 @@ function AjoraChatInner({
   );
 
   const runCurrentAgent = useCallback(
-    (onFailure?: Parameters<typeof awaitRun>[1]) =>
-      awaitRun(async () => {
+    /** @param onNotStarted The runtime never took the request. */
+    (onNotStarted?: () => ChatFailure["recovery"] | undefined) => {
+      let hasStarted = false;
+      const start = async () => {
         const { unsubscribe } = agent.subscribe({
-          onRunStartedEvent: () =>
-            drafts.confirm(new Set(agent.messages.map(({ id }) => id))),
+          onRunStartedEvent: () => {
+            hasStarted = true;
+            drafts.confirm(new Set(agent.messages.map(({ id }) => id)));
+          },
         });
         try {
           await ajora.runAgent({ agent, modelId: resolvedModelId });
         } finally {
           unsubscribe();
         }
-      }, onFailure),
+      };
+      return awaitRun(start, () =>
+        hasStarted ? undefined : onNotStarted?.(),
+      );
+    },
     [agent, ajora, awaitRun, drafts, resolvedModelId],
   );
 
@@ -551,17 +560,10 @@ function AjoraChatInner({
         role: "user",
         content: buildUserMessageContent(value, attachments),
       });
-      let hasRunStarted = false;
-      const runSubscription = agent.subscribe({
-        onRunStartedEvent: () => {
-          hasRunStarted = true;
-        },
-      });
       await runCurrentAgent(() => {
         // The message lives in exactly one place: back in the composer if the
         // runtime never took it and the composer is free, else the transcript.
         if (
-          !hasRunStarted &&
           activeThreadIdRef.current === resolvedThreadId &&
           putBack()
         ) {
@@ -570,7 +572,6 @@ function AjoraChatInner({
         }
         return undefined;
       });
-      runSubscription.unsubscribe();
       drafts.endSending(messageId);
     },
     [
@@ -626,17 +627,30 @@ function AjoraChatInner({
         return;
       }
 
+      const earlierMessages = [...agent.messages];
+      const { threadId } = agent;
       // setMessages (not in-place mutation) so onMessagesChanged fires and
       // the UI clears the stale assistant bubble before the new run streams.
       agent.setMessages(slice.messagesToKeep);
 
-      await runCurrentAgent();
+      await runCurrentAgent(() => {
+        const isUnchanged =
+          agent.threadId === threadId &&
+          agent.messages.at(-1)?.id === slice.messagesToKeep.at(-1)?.id;
+        if (!isUnchanged) return undefined;
+        // The runtime still has the earlier answer too.
+        agent.setMessages(earlierMessages);
+        return { regenerate: messageToRegenerate.id };
+      });
     },
     [agent, clearFailure, runCurrentAgent],
   );
 
   const recovery = failure?.recovery;
   const handleRetryError = useCallback(async () => {
+    if (typeof recovery === "object") {
+      return handleRegenerate({ id: recovery.regenerate });
+    }
     clearFailure();
     const shownMessages = agent.messages;
 
@@ -672,6 +686,7 @@ function AjoraChatInner({
     ajora,
     clearFailure,
     connectToLiveAnswer,
+    handleRegenerate,
     recovery,
     runCurrentAgent,
   ]);
@@ -723,6 +738,7 @@ function AjoraChatInner({
       assistantTextRenderer,
       error: failure?.error,
       isDraftRestored: failure?.recovery === "draft",
+      isAnswerRestored: typeof failure?.recovery === "object",
       onRetryError:
         failure?.recovery === "draft" ? undefined : handleRetryError,
     },

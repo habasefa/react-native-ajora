@@ -309,6 +309,23 @@ describe("message view slots", () => {
     expectComplete();
   });
 
+  it("brings the earlier answer back when regenerating never started", async () => {
+    agent.script = failBeforeStart;
+    await renderChat(<App />);
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText("Regenerate"));
+    });
+    expect(screen.getByText("answer")).toBeTruthy();
+    expect(screen.getByLabelText("Regenerate")).toBeTruthy();
+
+    agent.script = () => new Subject<BaseEvent>();
+    await act(async () => {
+      fireEvent.click(screen.getByText("Try again"));
+    });
+    expect(screen.queryByText("answer")).toBeNull();
+    expect(agent.inputs.map(({ messages }) => messages.length)).toEqual([1, 1]);
+  });
+
   it("shows the indicator only while no text arrives", async () => {
     const stream = new Subject<BaseEvent>();
     agent.script = () => stream;

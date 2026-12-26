@@ -17,9 +17,13 @@ export default function App() {
         <AjoraProvider runtimeUrl={RUNTIME_URL} storage={AsyncStorage}>
           <AjoraThemeProvider>
             <StatusBar barStyle="dark-content" />
-            <SafeAreaView style={styles.root}>
-              {IS_SPEED_TEST ? <SpeedTest /> : <AjoraChat agentId="default" />}
-            </SafeAreaView>
+            {IS_SPEED_TEST ? (
+              <SafeAreaView style={styles.root}>
+                <SpeedTest />
+              </SafeAreaView>
+            ) : (
+              <AjoraChat agentId="default" safeAreaEdges={["top", "bottom"]} />
+            )}
           </AjoraThemeProvider>
         </AjoraProvider>
       </SafeAreaProvider>

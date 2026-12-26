@@ -17,6 +17,7 @@ import Animated, {
   useDerivedValue,
   useSharedValue,
 } from "react-native-reanimated";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import {
   KeyboardProvider,
   useReanimatedKeyboardAnimation,
@@ -35,6 +36,7 @@ import AjoraChatMessageView, {
   type AjoraChatMessageViewProps,
   useRenderMessage,
 } from "./AjoraChatMessageView";
+import { TopEdge } from "./TopEdge";
 import { ReconnectingNotice } from "./ReconnectingNotice";
 import AjoraChatThinkingIndicator from "./AjoraChatThinkingIndicator";
 import AjoraChatEmptyState from "./AjoraChatEmptyState";
@@ -85,6 +87,8 @@ export type AjoraChatViewProps = WithSlots<
     error?: Error | string | null;
     /** The failed message went back to the composer. */
     isDraftRestored?: boolean;
+    /** Regenerating failed, and the earlier answer is shown again. */
+    isAnswerRestored?: boolean;
     /** Callback to retry the agent run upon an error */
     onRetryError?: () => void;
     /** Whether to show the thinking indicator when isRunning is true */
@@ -113,6 +117,12 @@ export type AjoraChatViewProps = WithSlots<
     userTextRenderer?: AjoraTextRenderer;
     /** Overrides `textRenderer` for assistant messages only. */
     assistantTextRenderer?: AjoraTextRenderer;
+    /**
+     * The edges of the screen that the chat reaches, for a chat without a
+     * `SafeAreaView` around it: `["top", "bottom"]` for one that fills the
+     * screen. Its background then continues behind the system bars.
+     */
+    safeAreaEdges?: ReadonlyArray<"top" | "right" | "bottom" | "left">;
     style?: StyleProp<ViewStyle>;
 
     // ========================================================================
@@ -170,6 +180,7 @@ function AjoraChatViewInner({
   isLoading = false,
   error,
   isDraftRestored = false,
+  isAnswerRestored = false,
   showThinkingIndicator = true,
   showEmptyState = true,
   showLoadingState = true,
@@ -193,6 +204,7 @@ function AjoraChatViewInner({
   userTextRenderer,
   assistantTextRenderer,
   children,
+  safeAreaEdges,
   style,
   ...props
 }: AjoraChatViewProps) {
@@ -213,6 +225,13 @@ function AjoraChatViewInner({
       );
     }
   }, [isMessageViewIgnored]);
+
+  // Null without a provider, which only `safeAreaEdges` needs.
+  const insets = React.useContext(SafeAreaInsetsContext);
+  const insetOf = (edge: "top" | "right" | "bottom" | "left") =>
+    safeAreaEdges?.includes(edge) ? (insets?.[edge] ?? 0) : 0;
+  const topInset = insetOf("top");
+  const paddingBottom = Math.max(CHAT_PADDING_BOTTOM, insetOf("bottom"));
 
   // Keyboard animation using react-native-keyboard-controller
   const keyboard = useReanimatedKeyboardAnimation();
@@ -260,14 +279,14 @@ function AjoraChatViewInner({
     const covered =
       spaceBelowChat.value +
       composerFooterHeight.value +
-      CHAT_PADDING_BOTTOM +
+      paddingBottom +
       COMPOSER_MARGIN_BOTTOM -
       KEYBOARD_GAP;
     return Math.min(
       0,
       keyboard.height.value + covered * keyboard.progress.value,
     );
-  }, [keyboard, spaceBelowChat, composerFooterHeight]);
+  }, [keyboard, spaceBelowChat, composerFooterHeight, paddingBottom]);
   const keyboardAnimatedStyle = useAnimatedStyle(
     () => ({ transform: [{ translateY: chatOffset.value }] }),
     [chatOffset],
@@ -367,7 +386,7 @@ function AjoraChatViewInner({
     assistantMessage: messageViewProps.assistantMessage,
     userMessage: messageViewProps.userMessage,
     // A message that went back to the composer leaves complete answers behind.
-    isLastAnswerCutOff: !!error && !isDraftRestored,
+    isLastAnswerCutOff: !!error && !isDraftRestored && !isAnswerRestored,
   });
 
   // The last message decides whether the thinking indicator shows.
@@ -586,7 +605,13 @@ function AjoraChatViewInner({
       onLayout={measureSpaceBelow}
       style={[
         styles.container,
-        { backgroundColor: theme.colors.background },
+        {
+          backgroundColor: theme.colors.background,
+          paddingTop: topInset,
+          paddingRight: insetOf("right"),
+          paddingBottom,
+          paddingLeft: insetOf("left"),
+        },
         style,
       ]}
       {...props}
@@ -638,6 +663,7 @@ function AjoraChatViewInner({
           </ComposerFooterContext.Provider>
         </View>
       </Animated.View>
+      {topInset > 0 ? <TopEdge height={topInset} /> : null}
     </View>
   );
 }
@@ -664,7 +690,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     overflow: "hidden",
-    paddingBottom: CHAT_PADDING_BOTTOM,
   },
   animatedContainer: {
     flex: 1,

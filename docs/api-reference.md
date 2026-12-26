@@ -58,31 +58,32 @@ const {
 High-level chat component. It selects an agent, connects a thread, loads
 history, renders suggestions, submits turns, and manages draft and error state.
 
-| Prop                    | Type                                  | Default          | Description                          |
-| ----------------------- | ------------------------------------- | ---------------- | ------------------------------------ |
-| `agentId`               | `string`                              | `"default"`      | Runtime agent to use                 |
-| `modelId`               | `string`                              | runtime fallback | Model ID for runs                    |
-| `threadId`              | `string`                              | generated UUID   | Persisted conversation ID            |
-| `isNewThread`           | `boolean`                             | no `threadId`    | Open on the empty state, not loading |
-| `labels`                | `Partial<AjoraChatLabels>`            | English defaults | UI and accessibility copy            |
-| `starterSuggestions`    | `Suggestion[]`                        | —                | Suggestions for the empty state      |
-| `suggestions`           | `Suggestion[]`                        | configured ones  | Suggestions after an answer          |
-| `textSelectable`        | `boolean`                             | renderer default | Whether message text can be selected |
-| `isLoading`             | `boolean`                             | `false`          | App-owned loading state              |
-| `isModalDefaultOpen`    | `boolean`                             | `true`           | Initial open state for shell configs |
-| `inputProps`            | `Partial<AjoraChatInputProps>`        | —                | Composer configuration               |
-| `style`                 | `StyleProp<ViewStyle>`                | —                | Root view style                      |
-| `onSendError`           | `(error: AjoraError) => void`         | —                | Called when a run fails              |
-| `describeError`         | `DescribeError`                       | labels           | Text and button for an error         |
-| `textRenderer`          | `(props) => ReactNode`                | —                | Renders both message roles           |
-| `userTextRenderer`      | `(props) => ReactNode`                | —                | Renders only user text               |
-| `assistantTextRenderer` | `(props) => ReactNode`                | —                | Renders only assistant text          |
-| `onRegenerate`          | `(message: AssistantMessage) => void` | internal         | Overrides regeneration               |
-| `onMessageLongPress`    | `(message: Message) => void`          | internal         | Overrides long-press behavior        |
-| `autoScroll`            | `boolean`                             | internal default | Follow new and streaming content     |
-| `showThinkingIndicator` | `boolean`                             | internal default | Show active-run thinking UI          |
-| `showEmptyState`        | `boolean`                             | internal default | Show empty chat UI                   |
-| `showLoadingState`      | `boolean`                             | internal default | Show loading UI                      |
+| Prop                    | Type                                         | Default          | Description                          |
+| ----------------------- | -------------------------------------------- | ---------------- | ------------------------------------ |
+| `agentId`               | `string`                                     | `"default"`      | Runtime agent to use                 |
+| `modelId`               | `string`                                     | runtime fallback | Model ID for runs                    |
+| `threadId`              | `string`                                     | generated UUID   | Persisted conversation ID            |
+| `isNewThread`           | `boolean`                                    | no `threadId`    | Open on the empty state, not loading |
+| `labels`                | `Partial<AjoraChatLabels>`                   | English defaults | UI and accessibility copy            |
+| `starterSuggestions`    | `Suggestion[]`                               | —                | Suggestions for the empty state      |
+| `suggestions`           | `Suggestion[]`                               | configured ones  | Suggestions after an answer          |
+| `textSelectable`        | `boolean`                                    | renderer default | Whether message text can be selected |
+| `isLoading`             | `boolean`                                    | `false`          | App-owned loading state              |
+| `isModalDefaultOpen`    | `boolean`                                    | `true`           | Initial open state for shell configs |
+| `inputProps`            | `Partial<AjoraChatInputProps>`               | —                | Composer configuration               |
+| `style`                 | `StyleProp<ViewStyle>`                       | —                | Root view style                      |
+| `safeAreaEdges`         | `("top" \| "right" \| "bottom" \| "left")[]` | none             | Screen edges the chat reaches        |
+| `onSendError`           | `(error: AjoraError) => void`                | —                | Called when a run fails              |
+| `describeError`         | `DescribeError`                              | labels           | Text and button for an error         |
+| `textRenderer`          | `(props) => ReactNode`                       | —                | Renders both message roles           |
+| `userTextRenderer`      | `(props) => ReactNode`                       | —                | Renders only user text               |
+| `assistantTextRenderer` | `(props) => ReactNode`                       | —                | Renders only assistant text          |
+| `onRegenerate`          | `(message: AssistantMessage) => void`        | internal         | Overrides regeneration               |
+| `onMessageLongPress`    | `(message: Message) => void`                 | internal         | Overrides long-press behavior        |
+| `autoScroll`            | `boolean`                                    | internal default | Follow new and streaming content     |
+| `showThinkingIndicator` | `boolean`                                    | internal default | Show active-run thinking UI          |
+| `showEmptyState`        | `boolean`                                    | internal default | Show empty chat UI                   |
+| `showLoadingState`      | `boolean`                                    | internal default | Show loading UI                      |
 
 Text renderers have the type `AjoraTextRenderer`. `streaming` is true while the
 assistant is still writing the message:

@@ -24,6 +24,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
 
 ### Added
 
+- `safeAreaEdges={["top", "bottom"]}` lets a chat that fills the screen continue
+  behind the system bars. Use it instead of a `SafeAreaView`.
 - `disclaimerPlacement="above"` keeps the disclaimer just above the composer.
 - An answer goes on by itself after the connection breaks, from the character
   where it stopped, and nothing is asked twice. If it was finished meanwhile, it
@@ -52,6 +54,8 @@ project follows semantic versioning where practical during the pre-1.0 period.
   user into the next thread.
 - Opening a thread no longer runs a frontend tool that was still open when the
   app was closed. It could do its work twice.
+- When regenerating does not reach the server, the earlier answer comes back.
+  Before, it was gone until the chat was opened again.
 - An answer goes on within seconds after the app was in the background. Phones
   cut the connection there without an error, and noticing that took up to 40
   seconds.
